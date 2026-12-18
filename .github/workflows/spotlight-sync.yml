@@ -28,7 +28,7 @@ jobs:
           git config --global init.defaultBranch main
       - name: Manual checkout (bypasses actions/checkout SHA-256 issue)
         run: |
-          git clone --depth=1 --branch=main https://github.com/${{ github.repository }}.git ${{ github.workspace }}
+          git clone --depth=1 --branch=main https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git ${{ github.workspace }}
           cd ${{ github.workspace }}
           git config extensions.objectFormat sha256
           git config core.repositoryFormatVersion 1
