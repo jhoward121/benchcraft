@@ -47,6 +47,7 @@ jobs:
       - name: Run Spotlight Sync
         env:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: npx tsx spotlightSync.ts
         working-directory: ./server
 
