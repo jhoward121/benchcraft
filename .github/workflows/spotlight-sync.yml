@@ -21,14 +21,15 @@ jobs:
     if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
 
     steps:
+      - name: Setup Git for SHA-256
+        run: |
+          git config --global extensions.objectFormat sha256
+          git config --global core.repositoryFormatVersion 1
+          git config --global init.defaultBranch main
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0  # Full history needed for commit ref resolution
-      - name: Configure Git for SHA-256 repo
-        run: |
-          git config --global extensions.objectFormat sha256
-          git config --global core.repositoryFormatVersion 1
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
