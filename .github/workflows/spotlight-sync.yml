@@ -2,15 +2,11 @@ name: Spotlight Sync
 
 on:
   schedule:
-    # Run every 5 minutes to keep live/upcoming data fresh
-    - cron: '*/5 * * * *'
+    # Run every 5 minutes (explicit minutes to avoid */5 parsing issues)
+    - cron: '0,5,10,15,20,25,30,35,40,45,50,55 * * * *'
   workflow_dispatch:  # Allow manual trigger from GitHub UI
   push:
     branches: [main]
-    paths:
-      - 'server/services/youtubeSpotlightUtils.ts'
-      - 'server/spotlightSync.ts'
-      - '.github/workflows/spotlight-sync.yml'
 
 permissions:
   contents: read
@@ -58,7 +54,6 @@ jobs:
       - name: Log completion
         run: echo "✅ Spotlight sync completed at $(date -u +'%Y-%m-%d %H:%M:%S UTC')"
 
-  # Optional: Notify on failure
   notify-failure:
     name: Notify on Failure
     needs: sync
