@@ -1,0 +1,22 @@
+version: 1.0
+runtime: nodejs22
+build:
+  commands:
+    build:
+      - npm ci
+      - npm run build
+run:
+  runtime-version: 22
+  command: node dist-server/index.js
+  network:
+    port: 4100
+    env: PORT
+  env:
+    - name: NODE_ENV
+      value: production
+    - name: HOST
+      value: 0.0.0.0
+    - name: PORT
+      value: "4100"
+    - name: AUTOMATION_INTERVAL_MINUTES
+      value: "30"

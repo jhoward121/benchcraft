@@ -1,0 +1,34 @@
+{
+  "id": "/live-feed",
+  "name": "BenchCraft Live Feed",
+  "short_name": "BenchCraft Live",
+  "description": "Always-on makerspace livestream monitor and scheduled upcoming broadcasts across curated woodworking, 3D printing, CNC, laser, and craft YouTube makers.",
+  "start_url": "/live-feed?source=pwa",
+  "scope": "/live-feed/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#141210",
+  "theme_color": "#1C1917",
+  "categories": ["entertainment", "lifestyle", "utilities"],
+  "icons": [
+    {
+      "src": "/pwa-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

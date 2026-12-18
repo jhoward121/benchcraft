@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" role="img" aria-label="BenchCraft Crafting and DIY Editorial">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#351424"/>
+      <stop offset="55%" stop-color="#701A43"/>
+      <stop offset="100%" stop-color="#220E19"/>
+    </linearGradient>
+    <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="4" cy="4" r="1.4" fill="#F9A8D4" fill-opacity="0.22"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <rect width="1200" height="630" fill="url(#dots)"/>
+  <!-- Cutting mat, book signature, mold geometry -->
+  <g transform="translate(675 115)" fill="none" stroke="#FBCFE8" stroke-width="2.2">
+    <rect x="0" y="0" width="420" height="350" rx="12" fill="#500724" fill-opacity="0.35" stroke-opacity="0.45"/>
+    <rect x="42" y="54" width="160" height="215" rx="6" fill="#BE185D" fill-opacity="0.28"/>
+    <line x1="68" y1="54" x2="68" y2="269" stroke-dasharray="5 5"/>
+    <circle cx="305" cy="160" r="78" fill="#F472B6" fill-opacity="0.16"/>
+    <circle cx="305" cy="160" r="52" stroke-dasharray="6 4"/>
+    <line x1="255" y1="265" x2="365" y2="265" stroke-opacity="0.7"/>
+    <text x="42" y="315" fill="#FCE7F3" font-family="monospace" font-size="13" stroke="none">STUDIO CRAFT • CASTING • BINDING • VINYL</text>
+  </g>
+  <g transform="translate(84 195)">
+    <rect x="0" y="0" width="215" height="36" rx="18" fill="#BE185D"/>
+    <text x="107" y="23" text-anchor="middle" fill="#FCE7F3" font-family="sans-serif" font-size="13" font-weight="700" letter-spacing="1.6">BENCHCRAFT ORIGINAL</text>
+    <text x="0" y="106" fill="#FFF1F2" font-family="Georgia, serif" font-size="56" font-weight="700">Crafting &amp; DIY</text>
+    <text x="0" y="156" fill="#F9A8D4" font-family="Georgia, serif" font-size="28" font-style="italic">Studio Bench &amp; Materials</text>
+    <line x1="0" y1="188" x2="430" y2="188" stroke="#F472B6" stroke-opacity="0.45" stroke-width="2"/>
+    <text x="0" y="222" fill="#F5D0FE" font-family="monospace" font-size="15">EPOXY RESIN • BOOKBINDING • MOLDS • CUTTERS</text>
+  </g>
+</svg>

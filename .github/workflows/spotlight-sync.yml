@@ -1,0 +1,58 @@
+name: Spotlight Sync
+
+on:
+  schedule:
+    # Run every 5 minutes to keep live/upcoming data fresh
+    - cron: '*/5 * * * *'
+  workflow_dispatch:  # Allow manual trigger from GitHub UI
+  push:
+    paths:
+      - 'server/services/youtubeSpotlightUtils.ts'
+      - 'server/spotlightSync.ts'
+      - '.github/workflows/spotlight-sync.yml'
+
+jobs:
+  sync:
+    name: Sync YouTube Spotlight Channels
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    # Only run on main branch or manual dispatch
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: ./server
+
+      - name: Run Spotlight Sync
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+        run: npx tsx spotlightSync.ts
+        working-directory: ./server
+
+      - name: Log completion
+        run: echo "✅ Spotlight sync completed at $(date -u +'%Y-%m-%d %H:%M:%S UTC')"
+
+  # Optional: Notify on failure
+  notify-failure:
+    name: Notify on Failure
+    needs: sync
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Log failure
+        run: |
+          echo "❌ Spotlight sync failed!"
+          echo "Workflow: ${{ github.workflow }}"
+          echo "Run: ${{ github.run_id }}"
+          echo "Check GitHub Actions for details"

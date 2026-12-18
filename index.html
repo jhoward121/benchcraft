@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name='impact-site-verification' value='d85a30d9-02f1-468b-a9f3-262f2d75db02'>
+    <!-- Asset version: 2026-12-12-no-impact-script -->
+    <title>BenchCraft — Woodworking, 3D Printing, Craft &amp; Makerspace Magazine</title>
+    <meta
+      name="description"
+      content="Woodworking, 3D printing &amp; makerspace hub with free browser 3D CAD, cut list &amp; laser studio, shop calculators, live creator hubs &amp; gear guides."
+    />
+    <meta property="og:site_name" content="BenchCraft" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="BenchCraft — Woodworking, 3D Printing, Craft &amp; Makerspace Magazine" />
+    <meta
+      property="og:description"
+      content="Curated woodworking builds, 3D printing tutorials, free workshop calculators, 68+ tracked maker creators, and NorthSky Supply &amp; Amazon tool guides."
+    />
+    <meta property="og:url" content="https://benchcraft.cloud/" />
+    <meta property="og:image" content="https://benchcraft.cloud/og-benchcraft.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://benchcraft.cloud/og-benchcraft.jpg" />
+    <link rel="alternate" type="application/rss+xml" title="BenchCraft RSS Feed" href="/rss.xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        var key = 'bc_asset_reload_ts';
+        function recoverOnce() {
+          try {
+            var now = Date.now();
+            var prev = Number(sessionStorage.getItem(key) || '0');
+            if (now - prev > 15000) {
+              sessionStorage.setItem(key, String(now));
+              window.location.reload();
+            }
+          } catch (_) {}
+        }
+        window.addEventListener(
+          'error',
+          function (e) {
+            var t = e && e.target;
+            if (!t || !t.tagName) return;
+            var url = t.src || t.href || '';
+            if (url.indexOf('/assets/') !== -1 && (t.tagName === 'SCRIPT' || t.tagName === 'LINK')) {
+              recoverOnce();
+            }
+          },
+          true
+        );
+      })();
+    </script>
+  </head>
+  <body class="bg-[#F8F5F0] text-[#1C1917] antialiased selection:bg-[#D97706]/20 selection:text-[#78350F]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" role="img" aria-label="BenchCraft 3D Printing Editorial">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0D2224"/>
+      <stop offset="55%" stop-color="#134E4A"/>
+      <stop offset="100%" stop-color="#0A191C"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#2DD4BF" stroke-opacity="0.12" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <rect width="1200" height="630" fill="url(#grid)"/>
+  <!-- Isometric printed bracket & layer lines -->
+  <g transform="translate(675 110)" fill="none" stroke="#5EEAD4" stroke-width="2.2">
+    <rect x="0" y="0" width="420" height="360" rx="10" stroke-opacity="0.28" stroke-dasharray="6 6"/>
+    <polygon points="210,55 355,130 210,205 65,130" fill="#14B8A6" fill-opacity="0.2"/>
+    <polygon points="65,130 210,205 210,300 65,225" fill="#0F766E" fill-opacity="0.35"/>
+    <polygon points="355,130 210,205 210,300 355,225" fill="#115E59" fill-opacity="0.5"/>
+    <ellipse cx="210" cy="130" rx="46" ry="24" stroke="#99F6E4" stroke-dasharray="4 3"/>
+    <line x1="65" y1="162" x2="210" y2="237" stroke-opacity="0.45"/>
+    <line x1="65" y1="194" x2="210" y2="269" stroke-opacity="0.45"/>
+    <line x1="355" y1="162" x2="210" y2="237" stroke-opacity="0.45"/>
+    <line x1="355" y1="194" x2="210" y2="269" stroke-opacity="0.45"/>
+    <text x="32" y="335" fill="#CCFBF1" font-family="monospace" font-size="13" stroke="none">LAYER 0.20 MM • WALLS 4 • CLEARANCE +0.25 MM</text>
+  </g>
+  <g transform="translate(84 195)">
+    <rect x="0" y="0" width="215" height="36" rx="18" fill="#0F766E"/>
+    <text x="107" y="23" text-anchor="middle" fill="#CCFBF1" font-family="sans-serif" font-size="13" font-weight="700" letter-spacing="1.6">BENCHCRAFT ORIGINAL</text>
+    <text x="0" y="106" fill="#F0FDFA" font-family="Georgia, serif" font-size="56" font-weight="700">3D Printing</text>
+    <text x="0" y="156" fill="#99F6E4" font-family="Georgia, serif" font-size="28" font-style="italic">Functional CAD &amp; Print Lab</text>
+    <line x1="0" y1="188" x2="430" y2="188" stroke="#2DD4BF" stroke-opacity="0.45" stroke-width="2"/>
+    <text x="0" y="222" fill="#E2E8F0" font-family="monospace" font-size="15">PETG • HEAT-SET INSERTS • NOZZLES • FIXTURES</text>
+  </g>
+</svg>
