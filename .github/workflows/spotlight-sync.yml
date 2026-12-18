@@ -6,16 +6,23 @@ on:
     - cron: '*/5 * * * *'
   workflow_dispatch:  # Allow manual trigger from GitHub UI
   push:
+    branches: [main]
     paths:
       - 'server/services/youtubeSpotlightUtils.ts'
       - 'server/spotlightSync.ts'
       - '.github/workflows/spotlight-sync.yml'
+
+permissions:
+  contents: read
 
 jobs:
   sync:
     name: Sync YouTube Spotlight Channels
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    concurrency:
+      group: spotlight-sync
+      cancel-in-progress: false
 
     # Run on: scheduled (cron), manual dispatch, or pushes to main affecting sync files
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
