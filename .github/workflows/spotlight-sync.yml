@@ -26,10 +26,13 @@ jobs:
           git config --global extensions.objectFormat sha256
           git config --global core.repositoryFormatVersion 1
           git config --global init.defaultBranch main
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0  # Full history needed for commit ref resolution
+      - name: Manual checkout (bypasses actions/checkout SHA-256 issue)
+        run: |
+          git clone --depth=1 --branch=main https://github.com/${{ github.repository }}.git ${{ github.workspace }}
+          cd ${{ github.workspace }}
+          git config extensions.objectFormat sha256
+          git config core.repositoryFormatVersion 1
+          git fetch --unshallow || true
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
