@@ -333,14 +333,15 @@ function SponsorAdCard({ ad }: { ad: SponsorAd }) {
         rel="sponsored noopener noreferrer"
         className="block h-full"
       >
-        <div className="relative aspect-[4/3] bg-gradient-to-br from-[${ad.bgColor}] to-white overflow-hidden p-6 flex items-center justify-center" style={{ '--ad-bg': ad.bgColor }}>
+        <div className="relative aspect-[4/3] bg-gradient-to-br from-[${ad.bgColor}] to-white overflow-hidden p-6 flex items-center justify-center" style={{ '--ad-bg': ad.bgColor } as React.CSSProperties & Record<string, string>}>
           <img
             src={ad.logo}
             alt={ad.name}
             className="max-w-full max-h-full object-contain filter grayscale group-hover:grayscale-0 transition-all duration-300"
             onError={(e) => {
               e.currentTarget.style.display = 'none';
-              e.currentTarget.nextElementSibling.style.display = 'flex';
+              const nextEl = e.currentTarget.nextElementSibling as HTMLElement | null;
+              if (nextEl) nextEl.style.display = 'flex';
             }}
           />
           <div className="hidden items-center justify-center w-full h-full">

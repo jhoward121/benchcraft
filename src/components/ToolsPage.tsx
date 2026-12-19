@@ -8,6 +8,7 @@ import {
   ChevronUp,
   Copy,
   Droplets,
+  Grid,
   HelpCircle,
   Layers,
   Loader2,
@@ -35,12 +36,14 @@ export type WorkshopToolId =
   | 'linear1d'
   | 'inventory'
   | 'boxespy'
-  | 'atomm';
+  | 'atomm'
+  | 'opengrid';
 
 interface ToolsPageProps {
   activeTool: WorkshopToolId | null;
   onSelectTool: (tool: WorkshopToolId | null) => void;
   onBack: () => void;
+  onTrackedClick?: (event: string, data?: Record<string, unknown>) => void;
 }
 
 const CALCULATOR_SLUGS = new Set<string>([
@@ -69,6 +72,7 @@ export function getWorkshopToolHref(tool: WorkshopToolId): string {
   if (tool === 'inventory') return '/tools/offcuts';
   if (tool === 'boxespy') return '/tools/boxes-py';
   if (tool === 'atomm') return '/tools/atomm-laser';
+  if (tool === 'opengrid') return '/opengrid';
   return `/tools/${tool}`;
 }
 
@@ -182,6 +186,7 @@ const TOOL_ICONS: Record<ToolSlug, typeof Calculator> = {
   'epoxy-resin-calculator': Droplets,
   'filament-cost-calculator': Calculator,
   'workshop-conversions': Ruler,
+  'opengrid-generator': Grid,
 };
 
 const CUT_PLANNING_TOOLS: Array<{

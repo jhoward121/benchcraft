@@ -83,6 +83,7 @@ export interface HydratedSpotlightVideo {
   liveStatus: 'live' | 'upcoming' | 'none';
   scheduledStartAt: string | null;
   actualStartAt: string | null;
+  actualEndAt: string | null;
   concurrentViewers: number | null;
   duration: string | null;
   publishedAt: string;
@@ -752,10 +753,14 @@ export async function syncSpotlightChannelsData(
         const bc = (item.snippet?.liveBroadcastContent || 'none').toLowerCase();
         const scheduledStartMs = lsd?.scheduledStartTime ? Date.parse(lsd.scheduledStartTime) : NaN;
         const isScheduledPast = !Number.isNaN(scheduledStartMs) && scheduledStartMs <= nowMs;
+
+        // If actualEndTime exists, stream has ENDED - don't mark as live regardless of liveBroadcastContent
+        const hasEnded = !!lsd?.actualEndTime;
+
         let liveStatus: 'live' | 'upcoming' | 'none' = 'none';
-        if (bc === 'live' || (lsd?.actualStartTime && !lsd?.actualEndTime)) {
+        if (!hasEnded && (bc === 'live' || (lsd?.actualStartTime && !lsd?.actualEndTime))) {
           liveStatus = 'live';
-        } else if ((bc === 'upcoming' || (lsd?.scheduledStartTime && !lsd?.actualStartTime && !lsd?.actualEndTime)) && !isScheduledPast) {
+        } else if (!hasEnded && (bc === 'upcoming' || (lsd?.scheduledStartTime && !lsd?.actualStartTime && !lsd?.actualEndTime)) && !isScheduledPast) {
           // Only mark as upcoming if scheduled time is in the future
           // If scheduled time has passed and no actualStartTime, stream never went live -> treat as none
           liveStatus = 'upcoming';
@@ -774,6 +779,7 @@ export async function syncSpotlightChannelsData(
           liveStatus,
           scheduledStartAt: lsd?.scheduledStartTime || null,
           actualStartAt: lsd?.actualStartTime || null,
+          actualEndAt: lsd?.actualEndTime || null,
           concurrentViewers:
             lsd?.concurrentViewers && !Number.isNaN(Number(lsd.concurrentViewers))
               ? Number(lsd.concurrentViewers)
@@ -792,19 +798,22 @@ export async function syncSpotlightChannelsData(
   for (const c of candidates) {
     const h = hydratedById.get(c.videoId);
 
+    // If API hydration shows stream has ended (actualEndTime exists), trust it - don't let probe override
+    const hasEnded = !!h?.actualEndAt;
+
     // Determine live status: prefer API hydration, but trust probe's 'live' hint over API 'upcoming'
     let liveStatus: 'live' | 'upcoming' | 'none' = h?.liveStatus ?? (c.hintLiveStatus || 'none');
     // If API didn't give us a status but probe detected concurrent viewers, it's live
-    if (liveStatus === 'none' && c.hintConcurrentViewers && c.hintConcurrentViewers > 0) {
+    if (!hasEnded && liveStatus === 'none' && c.hintConcurrentViewers && c.hintConcurrentViewers > 0) {
       liveStatus = 'live';
     }
     // If probe says live (with or without concurrent viewers), trust it over API 'upcoming'
     // The probe checks the actual live page which is more real-time than the API
-    if (c.hintLiveStatus === 'live' && liveStatus === 'upcoming') {
+    if (!hasEnded && c.hintLiveStatus === 'live' && liveStatus === 'upcoming') {
       liveStatus = 'live';
     }
     // If probe says live with concurrent viewers, trust it over any status
-    if (c.hintLiveStatus === 'live' && c.hintConcurrentViewers && c.hintConcurrentViewers > 0) {
+    if (!hasEnded && c.hintLiveStatus === 'live' && c.hintConcurrentViewers && c.hintConcurrentViewers > 0) {
       liveStatus = 'live';
     }
 
@@ -832,6 +841,7 @@ export async function syncSpotlightChannelsData(
       liveStatus,
       scheduledStartAt,
       actualStartAt: h?.actualStartAt ?? null,
+      actualEndAt: h?.actualEndAt ?? null,
       // Prefer API concurrentViewers, fallback to probe hint
       concurrentViewers: h?.concurrentViewers ?? c.hintConcurrentViewers ?? null,
       duration: h?.duration ?? null,

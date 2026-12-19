@@ -36,7 +36,7 @@ export function AmazonSaleBanner({
       target={isExternal ? '_blank' : undefined}
       rel={isExternal ? 'noopener noreferrer external' : undefined}
       className={`group relative rounded-2xl border border-[${accentColor}]/30 bg-gradient-to-br from-[${accentColor}]/5 via-white to-[${accentColor}]/10 p-5 md:p-6 shadow-sm hover:shadow-md transition-all duration-300 hover:border-[${accentColor}]/60 cursor-pointer`}
-      style={{ '--accent': accentColor }}
+      style={{ '--accent': accentColor } as React.CSSProperties & Record<string, string>}
     >
       <div className="absolute inset-0 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity" style={{ background: `linear-gradient(135deg, ${accentColor}15, ${accentColor}05)` }} />
 
@@ -84,7 +84,7 @@ interface SalePageBannerProps {
 
 export function SalePageBanner({ title, subtitle, accentColor = '#B45309' }: SalePageBannerProps) {
   return (
-    <header className="relative rounded-3xl bg-gradient-to-br from-[${accentColor}]/10 via-white to-[${accentColor}]/5 border border-[${accentColor}]/20 p-6 md:p-8 overflow-hidden" style={{ '--accent': accentColor }}>
+    <header className="relative rounded-3xl bg-gradient-to-br from-[${accentColor}]/10 via-white to-[${accentColor}]/5 border border-[${accentColor}]/20 p-6 md:p-8 overflow-hidden" style={{ '--accent': accentColor } as React.CSSProperties & Record<string, string>}>
       <div className="absolute inset-0 opacity-5 pointer-events-none">
         <Sparkles className="h-full w-full" style={{ color: accentColor }} />
       </div>

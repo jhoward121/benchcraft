@@ -69,9 +69,9 @@ async function main(): Promise<void> {
     await ensureSpotlightChannels();
 
     // 2. Get all enabled channels
-    const channelRows = await sql<SpotlightChannelRow[]>`
+    const channelRows = (await sql`
       SELECT * FROM spotlight_channels WHERE enabled = 1 ORDER BY id ASC
-    `;
+    `) as SpotlightChannelRow[];
     console.log(`📺 Found ${channelRows.length} enabled channels`);
 
     if (channelRows.length === 0) {
@@ -126,10 +126,10 @@ async function main(): Promise<void> {
     // Clear stale live/upcoming flags
     for (const ch of channelRows) {
       if (!synced.checkedChannelIds.includes(ch.id)) continue;
-      const stale = await sql<{ video_id: string }[]>`
+      const stale = (await sql`
         SELECT video_id FROM spotlight_videos
-        WHERE channel_row_id = ${ch.id} AND live_status != 'none'
-      `;
+        WHERE channel_row_id = ${ch.id} AND live_status != 'none`
+      ) as { video_id: string }[];
       for (const s of stale) {
         if (!activeBroadcastIds.has(s.video_id)) {
           await sql`

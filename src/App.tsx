@@ -120,6 +120,9 @@ function parseLocationRoute(): AppRoute {
   if (pathname === '/cad' || pathname === '/studio-3d' || pathname === '/tools/cad') {
     return { page: 'tools', activeTool: 'cad' };
   }
+  if (pathname === '/opengrid') {
+    return { page: 'tools', activeTool: 'opengrid' };
+  }
   if (
     pathname === '/cut' ||
     pathname === '/cut-studio' ||
