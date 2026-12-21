@@ -580,6 +580,12 @@ async function probeChannelLiveEndpoint(channelUrl: string): Promise<{
 export interface SyncSpotlightOptions {
   maxChannelsPerSync?: number;
   skipAtomRss?: boolean; // Skip Atom RSS fetch (for latest releases) - saves 1 subrequest per channel
+  /**
+   * When YouTube's free Atom RSS feed fails (e.g. HTTP 503), fall back to the Data API
+   * `playlistItems.list` on the channel's uploads playlist (1 quota unit each) for up to
+   * this many channels per sync. Default 0 (disabled) to protect Worker subrequest limits.
+   */
+  apiFallbackMaxChannels?: number;
 }
 
 export async function syncSpotlightChannelsData(
@@ -599,10 +605,17 @@ export async function syncSpotlightChannelsData(
   liveCount: number;
   upcomingCount: number;
   checkedChannelIds: number[];
+  /** Channels whose latest-release feed was actually retrieved (safe to reconcile stale live/upcoming flags). */
+  discoveredChannelIds?: number[];
+  atomFailures?: number;
+  apiFallbackUsed?: number;
 }> {
   const key = (apiKey || '').trim();
   const channelAvatars = new Map<string, { avatarUrl: string | null; handle?: string; name?: string }>();
-  const { maxChannelsPerSync = 100, skipAtomRss = false } = options;
+  const { maxChannelsPerSync = 100, skipAtomRss = false, apiFallbackMaxChannels = 0 } = options;
+  const discoveredChannelIds: number[] = [];
+  let atomFailures = 0;
+  let apiFallbackUsed = 0;
 
   const targetChannels = channels.slice(0, Math.max(1, maxChannelsPerSync));
   const checkedChannelIds = targetChannels.map((c) => c.id);
@@ -678,7 +691,57 @@ export async function syncSpotlightChannelsData(
         probeChannelLiveEndpoint(ch.channelUrl),
       ]);
 
-      const entries = atomXml ? parseAtomEntries(atomXml, { id: ch.id, name: ch.name, avatarUrl: avatar }, 4) : [];
+      let entries = atomXml ? parseAtomEntries(atomXml, { id: ch.id, name: ch.name, avatarUrl: avatar }, 4) : [];
+      if (atomXml) {
+        discoveredChannelIds.push(ch.id);
+      } else {
+        atomFailures++;
+        // Fallback: YouTube Data API uploads playlist (1 unit) when the free Atom feed is down
+        const uploadsId =
+          ch.uploadsPlaylistId || (ch.channelId.startsWith('UC') ? `UU${ch.channelId.slice(2)}` : '');
+        if (key && uploadsId && apiFallbackUsed < apiFallbackMaxChannels) {
+          apiFallbackUsed++;
+          const pl = await fetchJsonWithTimeout<{
+            items?: Array<{
+              snippet?: {
+                title?: string;
+                description?: string;
+                publishedAt?: string;
+                resourceId?: { videoId?: string };
+                thumbnails?: { high?: { url?: string }; medium?: { url?: string } };
+              };
+              contentDetails?: { videoId?: string; videoPublishedAt?: string };
+            }>;
+          }>(
+            `${YT_API_BASE}/playlistItems?part=snippet,contentDetails&maxResults=4&playlistId=${encodeURIComponent(
+              uploadsId
+            )}&key=${encodeURIComponent(key)}`
+          );
+          if (pl?.items) {
+            discoveredChannelIds.push(ch.id);
+            entries = pl.items
+              .map((it): CandidateVideo | null => {
+                const vid = it.contentDetails?.videoId || it.snippet?.resourceId?.videoId;
+                if (!vid) return null;
+                return {
+                  videoId: vid,
+                  channelRowId: ch.id,
+                  channelName: ch.name,
+                  channelAvatar: avatar,
+                  title: it.snippet?.title || `${ch.name} Video`,
+                  description: (it.snippet?.description || '').replace(/\s+/g, ' ').trim().slice(0, 320),
+                  thumbnailUrl:
+                    it.snippet?.thumbnails?.high?.url ||
+                    it.snippet?.thumbnails?.medium?.url ||
+                    `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+                  publishedAt:
+                    it.contentDetails?.videoPublishedAt || it.snippet?.publishedAt || new Date().toISOString(),
+                };
+              })
+              .filter((c): c is CandidateVideo => c !== null);
+          }
+        }
+      }
       for (const e of entries) {
         if (!candidateMap.has(e.videoId)) candidateMap.set(e.videoId, e);
       }
@@ -707,10 +770,20 @@ export async function syncSpotlightChannelsData(
   });
 
   await Promise.all(perChannelTasks);
+  if (skipAtomRss) discoveredChannelIds.push(...checkedChannelIds);
 
   const candidates = Array.from(candidateMap.values());
   if (candidates.length === 0) {
-    return { videos: [], channelAvatars, liveCount: 0, upcomingCount: 0, checkedChannelIds };
+    return {
+      videos: [],
+      channelAvatars,
+      liveCount: 0,
+      upcomingCount: 0,
+      checkedChannelIds,
+      discoveredChannelIds,
+      atomFailures,
+      apiFallbackUsed,
+    };
   }
 
   // 3. Single batched `videos.list` call (1 unit per 50 videos!) to get authoritative live/upcoming/viewer/duration data
@@ -849,5 +922,14 @@ export async function syncSpotlightChannelsData(
     });
   }
 
-  return { videos, channelAvatars, liveCount, upcomingCount, checkedChannelIds };
+  return {
+    videos,
+    channelAvatars,
+    liveCount,
+    upcomingCount,
+    checkedChannelIds,
+    discoveredChannelIds,
+    atomFailures,
+    apiFallbackUsed,
+  };
 }

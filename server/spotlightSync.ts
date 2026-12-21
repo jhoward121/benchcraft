@@ -79,8 +79,13 @@ async function main(): Promise<void> {
       return;
     }
 
-    // 3. Prepare channels for sync
-    const channelsForSync = channelRows.map(c => ({
+    // 3. Prepare channels for sync (rotate order each 5-min run so the Data API fallback
+    //    budget covers a different slice of channels whenever the free Atom feed is down)
+    const API_FALLBACK_PER_RUN = 12; // 12 units x 288 runs/day ~= 3,456 of the 10,000 daily quota
+    const slot = Math.floor(Date.now() / (5 * 60_000));
+    const offset = (slot * API_FALLBACK_PER_RUN) % channelRows.length;
+    const rotatedRows = [...channelRows.slice(offset), ...channelRows.slice(0, offset)];
+    const channelsForSync = rotatedRows.map(c => ({
       id: c.id,
       channelId: c.channel_id,
       name: c.name,
@@ -94,11 +99,19 @@ async function main(): Promise<void> {
     const synced = await syncSpotlightChannelsData(
       channelsForSync,
       YOUTUBE_API_KEY,
-      { maxChannelsPerSync: channelsForSync.length, skipAtomRss: false }
+      {
+        maxChannelsPerSync: channelsForSync.length,
+        skipAtomRss: false,
+        apiFallbackMaxChannels: API_FALLBACK_PER_RUN,
+      }
     );
+
+    const discovered = new Set(synced.discoveredChannelIds ?? synced.checkedChannelIds);
 
     console.log(`📊 Sync results:`);
     console.log(`   Channels checked: ${synced.checkedChannelIds.length}`);
+    console.log(`   Release feeds retrieved: ${discovered.size}`);
+    console.log(`   Atom RSS failures: ${synced.atomFailures ?? 0} (API fallback used: ${synced.apiFallbackUsed ?? 0})`);
     console.log(`   Videos found: ${synced.videos.length}`);
     console.log(`   Live: ${synced.liveCount}`);
     console.log(`   Upcoming: ${synced.upcomingCount}`);
@@ -123,13 +136,14 @@ async function main(): Promise<void> {
       synced.videos.filter(v => v.liveStatus !== 'none').map(v => v.videoId)
     );
 
-    // Clear stale live/upcoming flags
+    // Clear stale live/upcoming flags (only for channels whose feed was actually retrieved,
+    // so a temporary YouTube outage never wipes valid live/upcoming entries)
     for (const ch of channelRows) {
-      if (!synced.checkedChannelIds.includes(ch.id)) continue;
+      if (!discovered.has(ch.id)) continue;
       const stale = (await sql`
         SELECT video_id FROM spotlight_videos
-        WHERE channel_row_id = ${ch.id} AND live_status != 'none`
-      ) as { video_id: string }[];
+        WHERE channel_row_id = ${ch.id} AND live_status != 'none'
+      `) as { video_id: string }[];
       for (const s of stale) {
         if (!activeBroadcastIds.has(s.video_id)) {
           await sql`
@@ -171,6 +185,15 @@ async function main(): Promise<void> {
       `;
       videosUpserted++;
     }
+
+    // Remove scheduled upcoming streams whose start time has already passed (never went live)
+    await sql`
+      DELETE FROM spotlight_videos
+      WHERE live_status = 'upcoming'
+        AND actual_start_at IS NULL
+        AND scheduled_start_at IS NOT NULL
+        AND scheduled_start_at <= ${nowIso}
+    `;
 
     // 7. Update last synced timestamp
     await setLastSyncedAt(nowIso);
