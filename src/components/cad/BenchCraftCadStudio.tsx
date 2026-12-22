@@ -161,6 +161,22 @@ const PARAM_LABELS: Record<string, { label: string; min: number; max: number; st
   border: { label: 'Quiet-Zone Border', min: 2, max: 12, step: 0.5, unit: 'mm' },
   segmentLen: { label: 'Segment Length', min: 10, max: 32, step: 1, unit: 'mm' },
   angleDeg: { label: 'Revolve Angle', min: 30, max: 360, step: 15, unit: '°' },
+  // OpenGrid Container parameters
+  gridX: { label: 'Grid Units X (×42mm)', min: 1, max: 10, step: 1 },
+  gridY: { label: 'Grid Units Y (×42mm)', min: 1, max: 10, step: 1 },
+  gridZ: { label: 'Height Units (×42mm)', min: 1, max: 6, step: 1 },
+  baseHeight: { label: 'Base Height', min: 15, max: 50, step: 5, unit: 'mm' },
+  mountType: { label: 'Mount Type', min: 0, max: 4, step: 1 },
+  expandable: { label: 'Expandable', min: 0, max: 1, step: 1 },
+  expandSides: { label: 'Expand Sides', min: 0, max: 3, step: 1 },
+  hasLid: { label: 'Include Lid', min: 0, max: 1, step: 1 },
+  hasDividers: { label: 'Internal Dividers', min: 0, max: 1, step: 1 },
+  dividerGrid: { label: 'Divider Grid Spacing', min: 1, max: 3, step: 1 },
+  useMagnets: { label: 'Magnet Mounting', min: 0, max: 1, step: 1 },
+  magnetCount: { label: 'Magnet Count', min: 0, max: 8, step: 1 },
+  useScrewHoles: { label: 'Screw Holes', min: 0, max: 1, step: 1 },
+  addLabel: { label: 'Add Label', min: 0, max: 1, step: 1 },
+  labelText: { label: 'Label Text', min: 0, max: 1, step: 1 },
 };
 
 export function BenchCraftCadStudio({

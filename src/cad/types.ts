@@ -29,6 +29,8 @@ export type CadShapeKind =
   | 'print_in_place_hinge'
   | 'skadis_hook'
   | 'dust_port_adapter'
+  // OpenGrid modular container system
+  | 'opengrid_container'
   // PrintPal custom maker generators
   | 'name_sign_3d'
   | 'qr_plaque'
@@ -406,6 +408,33 @@ export const SHAPE_CATALOG: ShapeCatalogEntry[] = [
     description: 'Pegboard tool hook sized to exact Skådis 5×15 mm slot spacing.',
     defaultColor: '#2563EB',
     defaultParams: { armLength: 40, hookTipHeight: 12, width: 10, thickness: 4.5 },
+  },
+
+  // OpenGrid modular container system
+  {
+    kind: 'opengrid_container',
+    label: 'OpenGrid Container',
+    group: 'Layerling Generators',
+    description: 'Modular container system for wall, desk, drawer, standalone with expansion connectors.',
+    defaultColor: '#D97706',
+    defaultParams: {
+      gridX: 2,
+      gridY: 2,
+      gridZ: 3,
+      wallThickness: 3,
+      baseHeight: 25,
+      mountType: 'desktop',
+      expandable: true,
+      expandSides: 'all',
+      hasLid: false,
+      hasDividers: false,
+      dividerGrid: 1,
+      useMagnets: false,
+      magnetCount: 4,
+      useScrewHoles: true,
+      addLabel: true,
+      labelText: 'OPENGRID',
+    },
   },
 
   // PrintPal Custom Maker Generators

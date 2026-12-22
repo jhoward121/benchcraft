@@ -375,6 +375,17 @@ export default function App() {
     }
   }, [route, loadFeed, loadSpotlight, loadStudioData]);
 
+  // Auto-refresh content feed on front page (every 5 minutes) while tab is visible
+  useEffect(() => {
+    if (!isFrontPage) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) {
+        void loadFeed();
+      }
+    }, 5 * 60_000);
+    return () => window.clearInterval(timer);
+  }, [isFrontPage, loadFeed]);
+
   // Auto-refresh spotlight when data is empty (first load or after sync failure)
   // This ensures live feeds populate without requiring manual "Check Now"
   useEffect(() => {

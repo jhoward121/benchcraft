@@ -691,6 +691,330 @@ function buildFlexiStrip(p: Record<string, number | boolean>): THREE.BufferGeome
   return groundToZeroY(mergeGeometriesClean(parts));
 }
 
+// ============================================================================
+// OPENGRID MODULAR CONTAINER SYSTEM
+// ============================================================================
+
+const OPENGRID_UNIT = 42; // Base unit in mm (OpenGrid standard)
+const SCREW_HOLE_DIA = 5;
+const MAGNET_DIA = 6;
+const MAGNET_DEPTH = 3;
+
+function buildOpenGridContainer(p: Record<string, number | boolean | string>): THREE.BufferGeometry {
+  const gridX = Math.round(clampNum(Number(p.gridX ?? 2), 1, 10));
+  const gridY = Math.round(clampNum(Number(p.gridY ?? 2), 1, 10));
+  const gridZ = Math.round(clampNum(Number(p.gridZ ?? 3), 1, 6));
+  const wallThickness = clampNum(Number(p.wallThickness ?? 3), 2, 6);
+  const baseHeight = clampNum(Number(p.baseHeight ?? 25), 15, 50);
+  const mountType = String(p.mountType ?? 'desktop');
+  const expandable = Boolean(p.expandable ?? true);
+  const expandSides = String(p.expandSides ?? 'all');
+  const hasLid = Boolean(p.hasLid ?? false);
+  const hasDividers = Boolean(p.hasDividers ?? false);
+  const dividerGrid = Math.round(clampNum(Number(p.dividerGrid ?? 1), 1, 3));
+  const useMagnets = Boolean(p.useMagnets ?? false);
+  const magnetCount = Math.round(clampNum(Number(p.magnetCount ?? 4), 0, 8));
+  const useScrewHoles = Boolean(p.useScrewHoles ?? true);
+  const addLabel = Boolean(p.addLabel ?? true);
+  const labelText = String(p.labelText ?? 'OPENGRID');
+
+  const width = gridX * OPENGRID_UNIT;
+  const depth = gridY * OPENGRID_UNIT;
+  const height = gridZ * OPENGRID_UNIT;
+  const innerWidth = width - 2 * wallThickness;
+  const innerDepth = depth - 2 * wallThickness;
+  const innerHeight = height - baseHeight;
+
+  const parts: THREE.BufferGeometry[] = [];
+
+  // ===========================================
+  // BASE CONTAINER BODY
+  // ===========================================
+
+  // Outer shell
+  const outerShape = createRoundedRectShape(width, depth, 4);
+  const outerShell = extrudeFlatUp(outerShape, height, 0);
+
+  // Inner cavity
+  const innerShape = createRoundedRectShape(
+    Math.max(4, innerWidth),
+    Math.max(4, innerDepth),
+    Math.max(0, 4 - wallThickness)
+  );
+  outerShape.holes.push(innerShape);
+  const body = extrudeFlatUp(outerShape, height, 0);
+  parts.push(body);
+
+  // Base plate (solid floor)
+  const baseShape = createRoundedRectShape(width, depth, 4);
+  const basePlate = extrudeFlatUp(baseShape, baseHeight, 0);
+  parts.push(basePlate);
+
+  // ===========================================
+  // MOUNTING SYSTEM
+  // ===========================================
+
+  if (mountType === 'wall') {
+    // Keyhole slots on back wall
+    const slotWidth = 8;
+    const slotHeight = 12;
+    const slotDepth = wallThickness + 2;
+    
+    const keyholeShape = new THREE.Shape();
+    keyholeShape.absarc(0, 0, slotWidth / 2, 0, Math.PI * 2, false);
+    const keyhole = extrudeFlatUp(keyholeShape, slotDepth, 0);
+    
+    const spacing = Math.min(width * 0.6, 200);
+    const keyhole1 = keyhole.clone().translateX(width/2 - spacing/2).translateY(height - slotHeight - 10).translateZ(depth/2);
+    const keyhole2 = keyhole.clone().translateX(width/2 + spacing/2).translateY(height - slotHeight - 10).translateZ(depth/2);
+    
+    parts.push(keyhole1, keyhole2);
+  }
+
+  if (mountType === 'under_desk') {
+    // Flange on back for under-desk mounting
+    const flangeHeight = 20;
+    const flangeDepth = wallThickness + 10;
+    const flange = new THREE.BoxGeometry(width, flangeHeight, flangeDepth);
+    flange.translate(0, flangeHeight/2, depth + flangeDepth/2);
+    parts.push(normalizeGeometry(flange));
+    
+    if (useScrewHoles) {
+      const holeSpacing = Math.min(width * 0.7, 150);
+      for (let i = 0; i < 3; i++) {
+        const x = width/2 - holeSpacing + i * holeSpacing;
+        const hole = new THREE.CylinderGeometry(SCREW_HOLE_DIA/2, SCREW_HOLE_DIA/2, flangeHeight + 5, 12);
+        hole.rotateX(Math.PI / 2);
+        hole.translate(x, flangeHeight/2, depth + flangeDepth + 2);
+        parts.push(normalizeGeometry(hole));
+      }
+    }
+  }
+
+  if (mountType === 'standalone') {
+    // Corner feet for stability
+    const footSize = 30;
+    const footHeight = 8;
+    const inset = 15;
+    
+    const foot = new THREE.BoxGeometry(footSize, footHeight, footSize);
+    const positions = [
+      [inset, -footHeight/2, inset],
+      [width - inset - footSize, -footHeight/2, inset],
+      [inset, -footHeight/2, depth - inset - footSize],
+      [width - inset - footSize, -footHeight/2, depth - inset - footSize],
+    ];
+    for (const [x, y, z] of positions) {
+      const f = foot.clone();
+      f.translate(x, y, z);
+      parts.push(normalizeGeometry(f));
+    }
+  }
+
+  if (mountType === 'drawer') {
+    // Front pull handle
+    const handleWidth = width * 0.6;
+    const handleHeight = 20;
+    const handleDepth = 15;
+    const handle = new THREE.BoxGeometry(handleWidth, handleHeight, handleDepth);
+    handle.translate((width - handleWidth)/2, height - handleHeight - 5, -handleDepth);
+    parts.push(normalizeGeometry(handle));
+    
+    // Bottom rails for drawer slides
+    const railHeight = 12;
+    const railWidth = 18;
+    const rail = new THREE.BoxGeometry(depth - 20, railWidth, railHeight);
+    rail.translate(10, -railHeight/2, (depth - railWidth)/2);
+    parts.push(normalizeGeometry(rail));
+    
+    const rail2 = rail.clone();
+    rail2.translate(0, 0, 0);
+    parts.push(normalizeGeometry(rail2));
+  }
+
+  if (mountType === 'desktop' && useScrewHoles) {
+    // Screw holes in base
+    const holeInset = 20;
+    for (let ix = 0; ix < 2; ix++) {
+      for (let iy = 0; iy < 2; iy++) {
+        const x = holeInset + ix * (width - 2*holeInset);
+        const y = holeInset + iy * (depth - 2*holeInset);
+        const hole = new THREE.CylinderGeometry(SCREW_HOLE_DIA/2, SCREW_HOLE_DIA/2, baseHeight + 5, 12);
+        hole.translate(x, baseHeight/2, y);
+        parts.push(normalizeGeometry(hole));
+      }
+    }
+  }
+
+  // ===========================================
+  // MAGNET POCKETS
+  // ===========================================
+
+  if (useMagnets) {
+    const pocketDepth = MAGNET_DEPTH + 0.5;
+    
+    const positions = [];
+    if (magnetCount >= 4) {
+      positions.push(
+        { x: wallThickness + MAGNET_DIA, y: wallThickness + MAGNET_DIA },
+        { x: width - wallThickness - MAGNET_DIA, y: wallThickness + MAGNET_DIA },
+        { x: wallThickness + MAGNET_DIA, y: depth - wallThickness - MAGNET_DIA },
+        { x: width - wallThickness - MAGNET_DIA, y: depth - wallThickness - MAGNET_DIA }
+      );
+    }
+    if (magnetCount >= 6) {
+      positions.push(
+        { x: width/2, y: wallThickness + MAGNET_DIA },
+        { x: width/2, y: depth - wallThickness - MAGNET_DIA }
+      );
+    }
+    if (magnetCount >= 8) {
+      positions.push(
+        { x: wallThickness + MAGNET_DIA, y: depth/2 },
+        { x: width - wallThickness - MAGNET_DIA, y: depth/2 }
+      );
+    }
+    
+    for (const pos of positions) {
+      const pocket = new THREE.CylinderGeometry((MAGNET_DIA + 0.4)/2, (MAGNET_DIA + 0.4)/2, pocketDepth, 16);
+      pocket.translate(pos.x, height/2, pos.y);
+      parts.push(normalizeGeometry(pocket));
+    }
+  }
+
+  // ===========================================
+  // EXPANSION CONNECTORS
+  // ===========================================
+
+  if (expandable && expandSides !== 'none') {
+    const connectorSize = 8;
+    const connectorHeight = 6;
+    
+    // Male connectors (on this container)
+    const maleConnector = new THREE.CylinderGeometry(connectorSize/2, connectorSize/2, connectorHeight, 8);
+    maleConnector.translate(0, baseHeight + connectorHeight/2, 0);
+    
+    // Female receivers (holes in wall)
+    const femaleReceiver = new THREE.CylinderGeometry((connectorSize + 0.4)/2, (connectorSize + 0.4)/2, wallThickness + 2, 8);
+    femaleReceiver.translate(0, baseHeight + wallThickness/2, 0);
+    
+    const spacing = OPENGRID_UNIT;
+    
+    if (expandSides === 'all' || expandSides === 'x') {
+      // X-axis connectors (left/right sides)
+      const countY = Math.floor(gridY / dividerGrid);
+      for (let i = 0; i < countY; i++) {
+        const y = (i + 0.5) * OPENGRID_UNIT * dividerGrid;
+        
+        // Right side male
+        const maleR = maleConnector.clone();
+        maleR.translate(width, y, 0);
+        parts.push(normalizeGeometry(maleR));
+        
+        // Left side female
+        const femaleL = femaleReceiver.clone();
+        femaleL.translate(0, y, 0);
+        parts.push(normalizeGeometry(femaleL));
+      }
+    }
+    
+    if (expandSides === 'all' || expandSides === 'y') {
+      // Y-axis connectors (front/back sides)
+      const countX = Math.floor(gridX / dividerGrid);
+      for (let i = 0; i < countX; i++) {
+        const x = (i + 0.5) * OPENGRID_UNIT * dividerGrid;
+        
+        // Back side male
+        const maleB = maleConnector.clone();
+        maleB.translate(x, depth, 0);
+        parts.push(normalizeGeometry(maleB));
+        
+        // Front side female
+        const femaleF = femaleReceiver.clone();
+        femaleF.translate(x, 0, 0);
+        parts.push(normalizeGeometry(femaleF));
+      }
+    }
+  }
+
+  // ===========================================
+  // INTERNAL DIVIDERS
+  // ===========================================
+
+  if (hasDividers && gridX > 1 && gridY > 1) {
+    const dividerThickness = 2;
+    const dividerHeight = Math.max(2, innerHeight - 2);
+    
+    // X dividers
+    for (let i = 1; i < gridX; i += dividerGrid) {
+      const x = i * OPENGRID_UNIT;
+      const divider = new THREE.BoxGeometry(dividerThickness, dividerHeight, innerDepth);
+      divider.translate(x - dividerThickness/2, baseHeight + 1 + dividerHeight/2, wallThickness + innerDepth/2);
+      parts.push(normalizeGeometry(divider));
+    }
+    
+    // Y dividers
+    for (let i = 1; i < gridY; i += dividerGrid) {
+      const y = i * OPENGRID_UNIT;
+      const divider = new THREE.BoxGeometry(innerWidth, dividerThickness, dividerHeight);
+      divider.translate(wallThickness + innerWidth/2, baseHeight + 1 + dividerHeight/2, y - dividerThickness/2);
+      parts.push(normalizeGeometry(divider));
+    }
+  }
+
+  // ===========================================
+  // LID (positioned above for export visibility)
+  // ===========================================
+
+  if (hasLid) {
+    const lidThickness = 3;
+    const lidOverlap = 2;
+    const lipHeight = 4;
+    
+    // Lid base
+    const lidBaseShape = createRoundedRectShape(width + 2*lidOverlap, depth + 2*lidOverlap, 4 + lidOverlap);
+    const lidBase = extrudeFlatUp(lidBaseShape, lidThickness, 0);
+    lidBase.translate(0, height + 10 + lidThickness/2, 0);
+    parts.push(lidBase);
+    
+    // Lip for snap fit
+    const lipShape = createRoundedRectShape(width, depth, 4);
+    const lipInner = createRoundedRectShape(innerWidth + 2, innerDepth + 2, Math.max(0, 4 - wallThickness + 1));
+    lipShape.holes.push(lipInner);
+    const lip = extrudeFlatUp(lipShape, lipHeight, 0);
+    lip.translate(lidOverlap, height + 10 + lidThickness + lipHeight/2, lidOverlap);
+    parts.push(lip);
+    
+    // Handle on lid
+    const handleWidth = width * 0.4;
+    const handleHeight = 12;
+    const handleDepth = 10;
+    const lidHandle = new THREE.BoxGeometry(handleWidth, handleHeight, handleDepth);
+    lidHandle.translate((width + 2*lidOverlap)/2 - handleWidth/2, height + 10 + lidThickness + lipHeight + handleHeight/2, -handleDepth/2);
+    parts.push(normalizeGeometry(lidHandle));
+  }
+
+  // ===========================================
+  // LABEL
+  // ===========================================
+
+  if (addLabel) {
+    const labelHeight = 8;
+    const labelDepth = 1.5;
+    const fontSize = Math.min(width, depth) * 0.15;
+    const textWidth = labelText.length * fontSize * 0.6;
+    const textBlock = new THREE.BoxGeometry(textWidth, labelHeight, labelDepth);
+    textBlock.translate((width - textWidth)/2, height - labelHeight - 2, depth/2);
+    parts.push(normalizeGeometry(textBlock));
+  }
+
+  // Merge all parts
+  const merged = mergeGeometriesClean(parts);
+  
+  // Ground to Y=0
+  return groundToZeroY(merged);
+}
+
 function buildSketchExtrude(
   points: Array<[number, number]>,
   p: Record<string, number | boolean>
@@ -859,6 +1183,9 @@ export function buildFeatureGeometry(
       break;
     case 'skadis_hook':
       geom = buildSkadisHook(resolvedParams as Record<string, number | boolean>);
+      break;
+    case 'opengrid_container':
+      geom = buildOpenGridContainer(resolvedParams as Record<string, number | boolean | string>);
       break;
     case 'name_sign_3d':
       geom = buildNameSign3D(resolvedParams);
