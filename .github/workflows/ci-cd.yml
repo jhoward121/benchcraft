@@ -91,7 +91,9 @@ jobs:
 
       - name: Generate build ID
         id: build_id
-        run: echo "build_id=$(date -u +'%Y%m%d-%H%M%S')-${{ github.sha::8 }}" >> $GITHUB_OUTPUT
+        run: |
+          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-8)
+          echo "build_id=$(date -u +'%Y%m%d-%H%M%S')-${SHORT_SHA}" >> $GITHUB_OUTPUT
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
@@ -133,18 +135,15 @@ jobs:
         run: |
           cd ${{ github.workspace }}
           CF_ENV=dev npx cf deploy
-
       - name: Verify Dev Deployment
         run: |
           sleep 10
           curl -f https://www-dev.benchcraft.cloud/api/health || exit 1
           echo "✅ Dev deployment verified"
-
       - name: Run smoke tests on Dev
         run: |
           curl -f https://www-dev.benchcraft.cloud/api/content?frontpage=1&limit=1 || exit 1
           echo "✅ Dev smoke tests passed"
-
   # ========================================================================
   # DEPLOY TO TEST (manual trigger, no approval needed for solo dev)
   # ========================================================================
@@ -175,19 +174,16 @@ jobs:
         run: |
           cd ${{ github.workspace }}
           CF_ENV=test npx cf deploy
-
       - name: Verify Test Deployment
         run: |
           sleep 15
           curl -f https://www-test.benchcraft.cloud/api/health || exit 1
           echo "✅ Test deployment verified"
-
       - name: Run comprehensive tests on Test
         run: |
           curl -f https://www-test.benchcraft.cloud/api/content?frontpage=1&limit=5 || exit 1
           curl -f https://www-test.benchcraft.cloud/api/content?topic=woodworking&limit=3 || exit 1
           echo "✅ Test comprehensive tests passed"
-
   # ========================================================================
   # DEPLOY TO PROD (manual trigger, no approval needed for solo dev)
   # ========================================================================
@@ -218,28 +214,24 @@ jobs:
         run: |
           cd ${{ github.workspace }}
           CF_ENV=prod npx cf deploy
-
       - name: Verify Production Deployment
         run: |
           sleep 20
           curl -f https://benchcraft.cloud/api/health || exit 1
           curl -f https://www.benchcraft.cloud/api/health || exit 1
           echo "✅ Production deployment verified"
-
       - name: Run production smoke tests
         run: |
           curl -f https://benchcraft.cloud/api/content?frontpage=1&limit=5 || exit 1
           curl -f https://benchcraft.cloud/api/content?topic=woodworking&limit=3 || exit 1
           curl -f https://benchcraft.cloud/api/topics || exit 1
           echo "✅ Production smoke tests passed"
-
       - name: Create deployment tag
         if: success()
         run: |
           TAG="deploy-${{ needs.build.outputs.build_id }}"
           git tag -a "$TAG" -m "Deploy to production: ${{ github.sha }}"
           git push origin "$TAG"
-
       - name: Notify deployment success
         if: success()
         run: |
@@ -247,7 +239,6 @@ jobs:
           echo "🔗 https://benchcraft.cloud"
           echo "📦 Build: ${{ needs.build.outputs.build_id }}"
           echo "📝 Commit: ${{ github.sha }}"
-
   # ========================================================================
   # ROLLBACK (manual trigger for emergency rollbacks)
   # ========================================================================
@@ -267,7 +258,6 @@ jobs:
         run: |
           echo "Recent deployment tags:"
           git tag -l 'deploy-*' --sort=-creatordate | head -10
-
       - name: Rollback to previous deployment
         if: github.event.inputs.rollback_tag != ''
         run: |
