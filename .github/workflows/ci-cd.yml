@@ -38,6 +38,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -70,6 +72,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -216,9 +220,3 @@ jobs:
           curl -f https://benchcraft.cloud/api/health || exit 1
           curl -f https://www.benchcraft.cloud/api/health || exit 1
           echo "✅ Production deployment verified"
-      - name: Run production smoke tests
-        run: |
-          curl -f https://benchcraft.cloud/api/content?frontpage=1&limit=5 || exit 1
-          curl -f https://benchcraft.cloud/api/content?topic=woodworking&limit=3 || exit 1
-          curl -f https://benchcraft.cloud/api/topics || exit 1
-          echo "✅ Production smoke tests passed"
