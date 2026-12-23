@@ -36,13 +36,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - name: Checkout repository (SHA-256 compatible)
-        run: |
-          git config --global init.defaultBranch main
-          git init
-          git remote add origin https://github.com/${{ github.repository }}.git
-          git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin ${{ github.ref }}
-          git checkout FETCH_HEAD
+      - name: Checkout repository (SHA-256 compatible, full clone)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -73,7 +70,7 @@ jobs:
     outputs:
       build_id: ${{ steps.build_id.outputs.build_id }}
     steps:
-      - name: Checkout repository
+      - name: Checkout repository (SHA-256 compatible, full clone)
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
