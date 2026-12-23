@@ -36,10 +36,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      - name: Checkout repository (SHA-256 compatible)
+        run: |
+          git config --global init.defaultBranch main
+          git init
+          git remote add origin https://github.com/${{ github.repository }}.git
+          git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin ${{ github.ref }}
+          git checkout FETCH_HEAD
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -135,15 +138,18 @@ jobs:
         run: |
           cd ${{ github.workspace }}
           CF_ENV=dev npx cf deploy
+
       - name: Verify Dev Deployment
         run: |
           sleep 10
           curl -f https://www-dev.benchcraft.cloud/api/health || exit 1
           echo "✅ Dev deployment verified"
+
       - name: Run smoke tests on Dev
         run: |
           curl -f https://www-dev.benchcraft.cloud/api/content?frontpage=1&limit=1 || exit 1
           echo "✅ Dev smoke tests passed"
+
   # ========================================================================
   # DEPLOY TO TEST (manual trigger, no approval needed for solo dev)
   # ========================================================================
@@ -174,16 +180,19 @@ jobs:
         run: |
           cd ${{ github.workspace }}
           CF_ENV=test npx cf deploy
+
       - name: Verify Test Deployment
         run: |
           sleep 15
           curl -f https://www-test.benchcraft.cloud/api/health || exit 1
           echo "✅ Test deployment verified"
+
       - name: Run comprehensive tests on Test
         run: |
           curl -f https://www-test.benchcraft.cloud/api/content?frontpage=1&limit=5 || exit 1
           curl -f https://www-test.benchcraft.cloud/api/content?topic=woodworking&limit=3 || exit 1
           echo "✅ Test comprehensive tests passed"
+
   # ========================================================================
   # DEPLOY TO PROD (manual trigger, no approval needed for solo dev)
   # ========================================================================
@@ -214,9 +223,17 @@ jobs:
         run: |
           cd ${{ github.workspace }}
           CF_ENV=prod npx cf deploy
+
       - name: Verify Production Deployment
         run: |
           sleep 20
           curl -f https://benchcraft.cloud/api/health || exit 1
           curl -f https://www.benchcraft.cloud/api/health || exit 1
           echo "✅ Production deployment verified"
+
+      - name: Run production smoke tests
+        run: |
+          curl -f https://benchcraft.cloud/api/content?frontpage=1&limit=5 || exit 1
+          curl -f https://benchcraft.cloud/api/content?topic=woodworking&limit=3 || exit 1
+          curl -f https://benchcraft.cloud/api/topics || exit 1
+          echo "✅ Production smoke tests passed"
