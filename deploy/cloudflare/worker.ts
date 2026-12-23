@@ -259,6 +259,17 @@ function buildEdgeCacheKey(url: URL, assetVersion: string | null): Request {
     // instantly invalidates cached HTML globally and never serves stale script hashes.
     cacheUrl.searchParams.set('__bcv', assetVersion);
   }
+  // For API content endpoints, preserve cache-busting params in cache key to allow bypassing edge cache
+  if (url.pathname === '/api/content') {
+    const cacheBustingParams = ['_', 'refresh', 'q'];
+    for (const param of cacheBustingParams) {
+      if (cacheUrl.searchParams.has(param)) {
+        // Keep the param in cache key so different values create different cache keys
+      } else {
+        cacheUrl.searchParams.delete(param);
+      }
+    }
+  }
   return new Request(cacheUrl.toString(), { method: 'GET' });
 }
 
@@ -277,7 +288,12 @@ function getEdgeCacheTtlSeconds(pathname: string, url: URL, request: Request): n
 
   if (pathname === '/api/spotlight') return 180;
   if (pathname === '/api/site-status') return 60;
-  if (pathname === '/api/content') return 300;
+  if (pathname === '/api/content') {
+    // Allow cache-busting via query params (refresh=1, q, _) to bypass edge cache
+    if (url.searchParams.get('refresh') === '1' || url.searchParams.get('q') || url.searchParams.get('_')) return 0;
+    // Front page gets very short TTL (30s) for fresh content; other topic pages get 60s
+    return url.searchParams.get('frontpage') === '1' ? 30 : 60;
+  }
   if (pathname === '/api/topics') return 600;
   if (pathname === '/api/community/events') return 300;
   if (/^\/api\/creators\/[^/]+$/.test(pathname)) return 180;
@@ -409,7 +425,8 @@ function isPrivateNoStoreApiPath(pathname: string): boolean {
     pathname.startsWith('/api/automation/') ||
     pathname === '/api/compliance/readiness' ||
     pathname === '/api/analytics' ||
-    pathname === '/api/analytics/reset'
+    pathname === '/api/analytics/reset' ||
+    pathname === '/api/content'
   );
 }
 
@@ -9878,12 +9895,11 @@ export default {
           await ensureChannelSuggestionsD1(env.DB);
           isolateBootstrappedSpotlight = true;
         }
-        const [run, discordSync, spotlightSync] = await Promise.all([
-          runAutomationPipelineD1(env.DB, env, { triggerType: 'scheduled', compactSubrequests: true }),
-          syncAllDiscordRoomsD1(env.DB, env, true),
-          // Cron: keep Atom RSS for latest releases, but can check more channels (24 fits in 50 subrequests: 24*2 + 1 = 49)
-          syncSpotlightChannelsD1(env.DB, env, { force: true, batchSize: 24, skipAtomRss: false }),
-        ]);
+        // Run sequentially to stay under Cloudflare's 50-subrequest limit per invocation
+        const run = await runAutomationPipelineD1(env.DB, env, { triggerType: 'scheduled', compactSubrequests: true });
+        const discordSync = await syncAllDiscordRoomsD1(env.DB, env, true);
+        // Cron: reduce batchSize to 12 to keep total subrequests under 50 (12*2 + 1 = 25)
+        const spotlightSync = await syncSpotlightChannelsD1(env.DB, env, { force: true, batchSize: 12, skipAtomRss: false });
         if (run.itemsCurated > 0 || spotlightSync.videosUpdated > 0) {
           const siteOrigin = (env.SITE_URL || 'https://benchcraft.cloud').replace(/\/+$/, '');
           const indexKey = (env.INDEXNOW_KEY || DEFAULT_INDEXNOW_KEY).trim();

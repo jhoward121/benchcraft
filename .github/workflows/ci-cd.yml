@@ -1,0 +1,278 @@
+name: CI/CD Pipeline - Dev/Test/Prod Deployment
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target environment'
+        type: choice
+        options:
+          - dev
+          - test
+          - prod
+        required: true
+        default: 'dev'
+      force_deploy:
+        description: 'Force deployment even if tests fail'
+        type: boolean
+        required: false
+        default: false
+
+env:
+  NODE_VERSION: '22'
+  CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+  CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+
+jobs:
+  # ========================================================================
+  # LINT, TYPECHECK, TEST (runs on all pushes/PRs)
+  # ========================================================================
+  quality-gate:
+    name: Quality Gate (Lint, TypeCheck, Tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run lint
+        run: npm run lint --if-present
+
+      - name: Run typecheck
+        run: npm run typecheck
+
+      - name: Run tests
+        run: npm test --if-present
+
+  # ========================================================================
+  # BUILD (runs after quality gate passes)
+  # ========================================================================
+  build:
+    name: Build Application
+    needs: quality-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      build_id: ${{ steps.build_id.outputs.build_id }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build for Cloudflare Workers
+        env:
+          CF_TARGET: 'true'
+        run: npm run build
+
+      - name: Generate build ID
+        id: build_id
+        run: echo "build_id=$(date -u +'%Y%m%d-%H%M%S')-${{ github.sha::8 }}" >> $GITHUB_OUTPUT
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-${{ steps.build_id.outputs.build_id }}
+          path: |
+            .cloudflare/output/
+            dist/
+            dist-server/
+          retention-days: 7
+
+  # ========================================================================
+  # DEPLOY TO DEV (auto-deploy on main branch push)
+  # ========================================================================
+  deploy-dev:
+    name: Deploy to Dev (www-dev.benchcraft.cloud)
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: development
+      url: https://www-dev.benchcraft.cloud
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: build-${{ needs.build.outputs.build_id }}
+          path: .cloudflare/output/
+
+      - name: Setup Cloudflare CLI
+        run: npm install -g cf@latest
+
+      - name: Deploy to Dev
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_ENV: dev
+        run: |
+          cd ${{ github.workspace }}
+          CF_ENV=dev npx cf deploy
+
+      - name: Verify Dev Deployment
+        run: |
+          sleep 10
+          curl -f https://www-dev.benchcraft.cloud/api/health || exit 1
+          echo "✅ Dev deployment verified"
+
+      - name: Run smoke tests on Dev
+        run: |
+          curl -f https://www-dev.benchcraft.cloud/api/content?frontpage=1&limit=1 || exit 1
+          echo "✅ Dev smoke tests passed"
+
+  # ========================================================================
+  # DEPLOY TO TEST (manual trigger, no approval needed for solo dev)
+  # ========================================================================
+  deploy-test:
+    name: Deploy to Test (www-test.benchcraft.cloud)
+    needs: deploy-dev
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: test
+      url: https://www-test.benchcraft.cloud
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: build-${{ needs.build.outputs.build_id }}
+          path: .cloudflare/output/
+
+      - name: Setup Cloudflare CLI
+        run: npm install -g cf@latest
+
+      - name: Deploy to Test
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_ENV: test
+        run: |
+          cd ${{ github.workspace }}
+          CF_ENV=test npx cf deploy
+
+      - name: Verify Test Deployment
+        run: |
+          sleep 15
+          curl -f https://www-test.benchcraft.cloud/api/health || exit 1
+          echo "✅ Test deployment verified"
+
+      - name: Run comprehensive tests on Test
+        run: |
+          curl -f https://www-test.benchcraft.cloud/api/content?frontpage=1&limit=5 || exit 1
+          curl -f https://www-test.benchcraft.cloud/api/content?topic=woodworking&limit=3 || exit 1
+          echo "✅ Test comprehensive tests passed"
+
+  # ========================================================================
+  # DEPLOY TO PROD (manual trigger, no approval needed for solo dev)
+  # ========================================================================
+  deploy-prod:
+    name: Deploy to Production (benchcraft.cloud)
+    needs: deploy-test
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'prod'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://benchcraft.cloud
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: build-${{ needs.build.outputs.build_id }}
+          path: .cloudflare/output/
+
+      - name: Setup Cloudflare CLI
+        run: npm install -g cf@latest
+
+      - name: Deploy to Production
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_ENV: prod
+        run: |
+          cd ${{ github.workspace }}
+          CF_ENV=prod npx cf deploy
+
+      - name: Verify Production Deployment
+        run: |
+          sleep 20
+          curl -f https://benchcraft.cloud/api/health || exit 1
+          curl -f https://www.benchcraft.cloud/api/health || exit 1
+          echo "✅ Production deployment verified"
+
+      - name: Run production smoke tests
+        run: |
+          curl -f https://benchcraft.cloud/api/content?frontpage=1&limit=5 || exit 1
+          curl -f https://benchcraft.cloud/api/content?topic=woodworking&limit=3 || exit 1
+          curl -f https://benchcraft.cloud/api/topics || exit 1
+          echo "✅ Production smoke tests passed"
+
+      - name: Create deployment tag
+        if: success()
+        run: |
+          TAG="deploy-${{ needs.build.outputs.build_id }}"
+          git tag -a "$TAG" -m "Deploy to production: ${{ github.sha }}"
+          git push origin "$TAG"
+
+      - name: Notify deployment success
+        if: success()
+        run: |
+          echo "🎉 Production deployment successful!"
+          echo "🔗 https://benchcraft.cloud"
+          echo "📦 Build: ${{ needs.build.outputs.build_id }}"
+          echo "📝 Commit: ${{ github.sha }}"
+
+  # ========================================================================
+  # ROLLBACK (manual trigger for emergency rollbacks)
+  # ========================================================================
+  rollback:
+    name: Emergency Rollback
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: List recent deployment tags
+        run: |
+          echo "Recent deployment tags:"
+          git tag -l 'deploy-*' --sort=-creatordate | head -10
+
+      - name: Rollback to previous deployment
+        if: github.event.inputs.rollback_tag != ''
+        run: |
+          TAG="${{ github.event.inputs.rollback_tag }}"
+          echo "Rolling back to $TAG"
+          git checkout "$TAG"
+          CF_ENV=prod npx cf deploy
+          echo "✅ Rolled back to $TAG"

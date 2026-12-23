@@ -466,6 +466,11 @@ app.get('/api/content', (req, res) => {
     item.matchedAds = matchMap.get(item.id) || [];
   }
 
+  // Prevent caching of front page feed - always serve fresh content
+  if (isFrontpage) {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  }
+
   // Also return topic-aware third-party & native slot ads for feed injection
   const topicId =
     topicSlug && topicSlug !== 'all'
