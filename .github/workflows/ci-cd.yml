@@ -33,15 +33,13 @@ jobs:
   # ========================================================================
   quality-gate:
     name: Quality Gate (Lint, TypeCheck, Tests)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - name: Checkout repository (SHA-1 compatible)
-        run: |
-          git init
-          git remote add origin https://github.com/${{ github.repository }}.git
-          git fetch --depth=1 origin ${{ github.ref }}
-          git checkout FETCH_HEAD
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -67,17 +65,15 @@ jobs:
   build:
     name: Build Application
     needs: quality-gate
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
       build_id: ${{ steps.build_id.outputs.build_id }}
     steps:
       - name: Checkout repository
-        run: |
-          git init
-          git remote add origin https://github.com/${{ github.repository }}.git
-          git fetch --depth=1 origin ${{ github.ref }}
-          git checkout FETCH_HEAD
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -116,7 +112,7 @@ jobs:
     name: Deploy to Dev (www-dev.benchcraft.cloud)
     needs: build
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment:
       name: development
@@ -155,7 +151,7 @@ jobs:
     name: Deploy to Test (www-test.benchcraft.cloud)
     needs: deploy-dev
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'test'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment:
       name: test
@@ -195,7 +191,7 @@ jobs:
     name: Deploy to Production (benchcraft.cloud)
     needs: deploy-test
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'prod'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment:
       name: production
@@ -230,45 +226,3 @@ jobs:
           curl -f https://benchcraft.cloud/api/content?topic=woodworking&limit=3 || exit 1
           curl -f https://benchcraft.cloud/api/topics || exit 1
           echo "✅ Production smoke tests passed"
-      - name: Create deployment tag
-        if: success()
-        run: |
-          TAG="deploy-${{ needs.build.outputs.build_id }}"
-          git tag -a "$TAG" -m "Deploy to production: ${{ github.sha }}"
-          git push origin "$TAG"
-      - name: Notify deployment success
-        if: success()
-        run: |
-          echo "🎉 Production deployment successful!"
-          echo "🔗 https://benchcraft.cloud"
-          echo "📦 Build: ${{ needs.build.outputs.build_id }}"
-          echo "📝 Commit: ${{ github.sha }}"
-  # ========================================================================
-  # ROLLBACK (manual trigger for emergency rollbacks)
-  # ========================================================================
-  rollback:
-    name: Emergency Rollback
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    environment: production
-    steps:
-      - name: Checkout repository
-        run: |
-          git init
-          git remote add origin https://github.com/${{ github.repository }}.git
-          git fetch --depth=1 origin main
-          git checkout FETCH_HEAD
-
-      - name: List recent deployment tags
-        run: |
-          echo "Recent deployment tags:"
-          git tag -l 'deploy-*' --sort=-creatordate | head -10
-      - name: Rollback to previous deployment
-        if: github.event.inputs.rollback_tag != ''
-        run: |
-          TAG="${{ github.event.inputs.rollback_tag }}"
-          echo "Rolling back to $TAG"
-          git checkout "$TAG"
-          CF_ENV=prod npx cf deploy
-          echo "✅ Rolled back to $TAG"
