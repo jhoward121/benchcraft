@@ -105,8 +105,7 @@ jobs:
       - name: Generate build ID
         id: build_id
         run: |
-          SHORT_SHA=$(echo "${{ steps.resolve_ref.outputs.ref }}" | cut -c1-8)
-          echo "build_id=$(date -u +'%Y%m%d-%H%M%S')-${SHORT_SHA}" >> $GITHUB_OUTPUT
+          echo "build_id=$(date -u +'%Y%m%d-%H%M%S')-${{ github.run_id }}" >> $GITHUB_OUTPUT
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
@@ -114,7 +113,6 @@ jobs:
           name: build-${{ steps.build_id.outputs.build_id }}
           path: |
             .cloudflare/output/
-            dist/
             dist-server/
           retention-days: 7
 
