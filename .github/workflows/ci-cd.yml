@@ -145,7 +145,9 @@ jobs:
           CF_ENV: dev
         run: |
           cd ${{ github.workspace }}
-          cf deploy
+          echo "CF_ENV=$CF_ENV"
+          echo "CLOUDFLARE_ACCOUNT_ID=$CLOUDFLARE_ACCOUNT_ID"
+          cf deploy --yes
 
       - name: Verify Dev Deployment
         run: |
@@ -182,7 +184,9 @@ jobs:
           CF_ENV: test
         run: |
           cd ${{ github.workspace }}
-          cf deploy
+          echo "CF_ENV=$CF_ENV"
+          echo "CLOUDFLARE_ACCOUNT_ID=$CLOUDFLARE_ACCOUNT_ID"
+          cf deploy --yes
 
       - name: Verify Test Deployment
         run: |
@@ -219,7 +223,9 @@ jobs:
           CF_ENV: prod
         run: |
           cd ${{ github.workspace }}
-          cf deploy
+          echo "CF_ENV=$CF_ENV"
+          echo "CLOUDFLARE_ACCOUNT_ID=$CLOUDFLARE_ACCOUNT_ID"
+          cf deploy --yes
 
       - name: Verify Production Deployment
         run: |
