@@ -29,6 +29,7 @@ import {
   type DocAudienceTrack,
   type DocGuide,
   type DocGuideSlug,
+  type DocSection,
   type DocStep,
   type DocGlossaryItem,
 } from '../../server/data/docsCatalog';
@@ -59,6 +60,8 @@ function guideIcon(slug: DocGuideSlug) {
       return MessageSquare;
     case 'admin-studio-guide':
       return Sliders;
+    default:
+      return Compass;
   }
 }
 
@@ -104,7 +107,7 @@ export function DocsPage({
         g.trackLabel,
         g.tryFirstRecipe.title,
         ...g.tryFirstRecipe.steps,
-        ...g.sections.flatMap((s) => [
+        ...g.sections.flatMap((s: DocSection) => [
           s.heading,
           s.intro,
           ...(s.steps || []).flatMap((st: DocStep) => [st.title, st.body, st.tip || '']),
@@ -152,7 +155,7 @@ export function DocsPage({
     return hits.slice(0, 6);
   }, [search]);
 
-  const activeIndex = activeGuide ? DOC_GUIDES.findIndex((g) => g.slug === activeGuide.slug) : -1;
+  const activeIndex = activeGuide ? DOC_GUIDES.findIndex((g: DocGuide) => g.slug === activeGuide.slug) : -1;
   const prevGuide = activeIndex > 0 ? DOC_GUIDES[activeIndex - 1] : null;
   const nextGuide =
     activeIndex >= 0 && activeIndex < DOC_GUIDES.length - 1 ? DOC_GUIDES[activeIndex + 1] : null;
@@ -249,7 +252,7 @@ export function DocsPage({
 
               {/* Audience Track Filter Pills */}
               <div className="flex flex-wrap gap-2 pt-1">
-                {DOC_TRACKS.map((tr) => {
+                {DOC_TRACKS.map((tr: { id: 'all' | DocAudienceTrack; label: string; desc: string }) => {
                   const active = trackFilter === tr.id;
                   return (
                     <button
@@ -373,8 +376,8 @@ export function DocsPage({
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {filteredGuides.map((g) => {
-                  const Icon = guideIcon(g.slug);
+                {filteredGuides.map((g: DocGuide) => {
+                  const Icon = guideIcon(g.slug) as any;
                   return (
                     <article
                       key={g.slug}
@@ -427,7 +430,7 @@ export function DocsPage({
 
                         {/* Section Preview Chips */}
                         <div className="flex flex-wrap gap-1.5">
-                          {g.sections.slice(0, 4).map((sec) => (
+                          {g.sections.slice(0, 4).map((sec: DocSection) => (
                             <span
                               key={sec.id}
                               className="rounded-lg border border-[#EFE7DC] bg-[#FAF7F2] px-2 py-0.5 text-[10px] font-semibold text-[#57534E]"
@@ -479,8 +482,8 @@ export function DocsPage({
                 All BenchCraft Guides
               </div>
               <nav className="space-y-1">
-                {DOC_GUIDES.map((g) => {
-                  const Icon = guideIcon(g.slug);
+                {DOC_GUIDES.map((g: DocGuide) => {
+                  const Icon = guideIcon(g.slug) as any;
                   const active = g.slug === activeGuide.slug;
                   return (
                     <a

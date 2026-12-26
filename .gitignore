@@ -8,3 +8,8 @@ data/
 .dev.vars
 *.log
 .DS_Store
+
+# server/data/ contains source code (TypeScript catalogs) that must be tracked;
+# only the root data/ directory (runtime DB, snapshots) stays ignored.
+!server/data/
+!server/data/articles/
