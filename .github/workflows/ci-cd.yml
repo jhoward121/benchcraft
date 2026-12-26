@@ -135,10 +135,6 @@ jobs:
           name: build-${{ needs.build.outputs.build_id }}
           path: .
 
-      - name: Inspect downloaded artifact layout
-        run: |
-          echo "::notice::ARTIFACT_TREE=$(find .cloudflare -maxdepth 5 -type f 2>/dev/null | sort | tr '\n' ' ' | head -c 1500)"
-
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
@@ -148,6 +144,11 @@ jobs:
 
       - name: Setup Cloudflare CLI
         run: npm install -g cf@latest
+
+      - name: Inspect downloaded artifact layout
+        run: |
+          echo "::notice::CF_VERSION=$(cf --version | tr '\n' ' ' | head -c 80)"
+          echo "::notice::ARTIFACT_TREE=$(find .cloudflare -maxdepth 9 -type f 2>/dev/null | sort | tr '\n' ' ' | head -c 1800)"
 
       - name: Deploy to Dev
         env:
