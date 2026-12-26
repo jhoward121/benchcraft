@@ -29,6 +29,8 @@ import {
   type DocAudienceTrack,
   type DocGuide,
   type DocGuideSlug,
+  type DocStep,
+  type DocGlossaryItem,
 } from '../../server/data/docsCatalog';
 
 interface DocsPageProps {
@@ -90,7 +92,7 @@ export function DocsPage({
   // Search across guides, section headings, steps, glossary, and FAQs
   const filteredGuides = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return DOC_GUIDES.filter((g) => {
+    return DOC_GUIDES.filter((g: DocGuide) => {
       if (trackFilter !== 'all' && g.track !== trackFilter) return false;
       if (!q) return true;
       const haystack = [
@@ -105,12 +107,12 @@ export function DocsPage({
         ...g.sections.flatMap((s) => [
           s.heading,
           s.intro,
-          ...(s.steps || []).flatMap((st) => [st.title, st.body, st.tip || '']),
-          ...(s.bullets || []).flatMap((b) => [b.label, b.detail]),
+          ...(s.steps || []).flatMap((st: DocStep) => [st.title, st.body, st.tip || '']),
+          ...(s.bullets || []).flatMap((b: { label: string; detail: string }) => [b.label, b.detail]),
           s.callout ? `${s.callout.title} ${s.callout.text}` : '',
         ]),
-        ...(g.glossary || []).flatMap((gl) => [gl.term, gl.plainMeaning]),
-        ...g.faqs.flatMap((f) => [f.q, f.a]),
+        ...(g.glossary || []).flatMap((gl: DocGlossaryItem) => [gl.term, gl.plainMeaning]),
+        ...g.faqs.flatMap((f: { q: string; a: string }) => [f.q, f.a]),
       ]
         .join(' ')
         .toLowerCase();

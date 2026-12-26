@@ -298,8 +298,6 @@ export default function App() {
         type: selectedFormat,
         q: debouncedQuery || undefined,
         frontpage: isFrontPage,
-        // Cache-busting for front page to ensure fresh content
-        _: isFrontPage ? Date.now() : undefined,
       });
       setFeed(data);
     } catch (err) {

@@ -765,8 +765,8 @@ function buildOpenGridContainer(p: Record<string, number | boolean | string>): T
     const keyhole = extrudeFlatUp(keyholeShape, slotDepth, 0);
     
     const spacing = Math.min(width * 0.6, 200);
-    const keyhole1 = keyhole.clone().translateX(width/2 - spacing/2).translateY(height - slotHeight - 10).translateZ(depth/2);
-    const keyhole2 = keyhole.clone().translateX(width/2 + spacing/2).translateY(height - slotHeight - 10).translateZ(depth/2);
+    const keyhole1 = keyhole.clone().translate(width/2 - spacing/2, height - slotHeight - 10, depth/2);
+    const keyhole2 = keyhole.clone().translate(width/2 + spacing/2, height - slotHeight - 10, depth/2);
     
     parts.push(keyhole1, keyhole2);
   }
