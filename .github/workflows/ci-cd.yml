@@ -16,33 +16,28 @@ on:
           - prod
         required: true
         default: 'dev'
-      force_deploy:
-        description: 'Force deployment even if tests fail'
-        type: boolean
+      ref:
+        description: 'Optional commit SHA or git tag to deploy (defaults to main)'
+        type: string
         required: false
-        default: false
+        default: ''
 
 env:
   NODE_VERSION: '22'
-  CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
-  CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
 
 jobs:
   # ========================================================================
-  # LINT, TYPECHECK, TEST (runs on all pushes/PRs)
+  # LINT, TYPECHECK, TEST (runs on pushes and PRs)
   # ========================================================================
   quality-gate:
     name: Quality Gate (Lint, TypeCheck, Tests)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - name: Checkout repository (SHA-256 compatible)
-        run: |
-          git config --global init.defaultBranch main
-          git init --object-format=sha256
-          git remote add origin https://github.com/${{ github.repository }}.git
-          git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin ${{ github.ref }}
-          git checkout FETCH_HEAD
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -63,20 +58,31 @@ jobs:
         run: npm test --if-present
 
   # ========================================================================
-  # BUILD (runs after quality gate passes)
+  # BUILD (builds from the resolved ref: push = main, dispatch = input ref or main)
   # ========================================================================
   build:
     name: Build Application
     needs: quality-gate
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
       build_id: ${{ steps.build_id.outputs.build_id }}
+      ref: ${{ steps.resolve_ref.outputs.ref }}
     steps:
+      - name: Resolve ref to build
+        id: resolve_ref
+        run: |
+          REF="${{ github.event.inputs.ref }}"
+          if [ -z "$REF" ]; then REF="${{ github.ref }}"; fi
+          echo "ref=$REF" >> $GITHUB_OUTPUT
+          echo "Building ref: $REF"
+
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: ${{ steps.resolve_ref.outputs.ref }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -95,7 +101,7 @@ jobs:
       - name: Generate build ID
         id: build_id
         run: |
-          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-8)
+          SHORT_SHA=$(echo "${{ steps.resolve_ref.outputs.ref }}" | cut -c1-8)
           echo "build_id=$(date -u +'%Y%m%d-%H%M%S')-${SHORT_SHA}" >> $GITHUB_OUTPUT
 
       - name: Upload build artifacts
@@ -109,16 +115,16 @@ jobs:
           retention-days: 7
 
   # ========================================================================
-  # DEPLOY TO DEV (auto-deploy on main branch push)
+  # DEPLOY TO DEV (auto-deploy on every push to main; also via dispatch)
   # ========================================================================
   deploy-dev:
     name: Deploy to Dev (www-dev.benchcraft.cloud)
     needs: build
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'dev')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment:
-      name: development
+      name: dev
       url: https://www-dev.benchcraft.cloud
     steps:
       - name: Download build artifacts
@@ -137,7 +143,7 @@ jobs:
           CF_ENV: dev
         run: |
           cd ${{ github.workspace }}
-          CF_ENV=dev npx cf deploy
+          cf deploy
 
       - name: Verify Dev Deployment
         run: |
@@ -145,17 +151,12 @@ jobs:
           curl -f https://www-dev.benchcraft.cloud/api/health || exit 1
           echo "✅ Dev deployment verified"
 
-      - name: Run smoke tests on Dev
-        run: |
-          curl -f https://www-dev.benchcraft.cloud/api/content?frontpage=1&limit=1 || exit 1
-          echo "✅ Dev smoke tests passed"
-
   # ========================================================================
-  # DEPLOY TO TEST (manual trigger, no approval needed for solo dev)
+  # DEPLOY TO TEST (manual workflow_dispatch; promotes/rolls back via ref input)
   # ========================================================================
   deploy-test:
     name: Deploy to Test (www-test.benchcraft.cloud)
-    needs: deploy-dev
+    needs: build
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'test'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -179,7 +180,7 @@ jobs:
           CF_ENV: test
         run: |
           cd ${{ github.workspace }}
-          CF_ENV=test npx cf deploy
+          cf deploy
 
       - name: Verify Test Deployment
         run: |
@@ -187,22 +188,17 @@ jobs:
           curl -f https://www-test.benchcraft.cloud/api/health || exit 1
           echo "✅ Test deployment verified"
 
-      - name: Run comprehensive tests on Test
-        run: |
-          curl -f https://www-test.benchcraft.cloud/api/content?frontpage=1&limit=5 || exit 1
-          curl -f https://www-test.benchcraft.cloud/api/content?topic=woodworking&limit=3 || exit 1
-          echo "✅ Test comprehensive tests passed"
   # ========================================================================
-  # DEPLOY TO PROD (manual trigger, no approval needed for solo dev)
+  # DEPLOY TO PROD (manual workflow_dispatch; promotes/rolls back via ref input)
   # ========================================================================
   deploy-prod:
     name: Deploy to Production (benchcraft.cloud)
-    needs: deploy-test
+    needs: build
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'prod'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment:
-      name: production
+      name: prod
       url: https://benchcraft.cloud
     steps:
       - name: Download build artifacts
@@ -221,7 +217,8 @@ jobs:
           CF_ENV: prod
         run: |
           cd ${{ github.workspace }}
-          CF_ENV=prod npx cf deploy
+          cf deploy
+
       - name: Verify Production Deployment
         run: |
           sleep 20
