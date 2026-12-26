@@ -156,7 +156,15 @@ jobs:
           echo "CLOUDFLARE_ACCOUNT_ID=$CLOUDFLARE_ACCOUNT_ID"
           ls -la .cloudflare/output/ || true
           cf whoami || true
-          cf deploy --prebuilt --force 2>&1
+          set +e
+          cf deploy --prebuilt --force 2>&1 | tee /tmp/cf-deploy.log
+          CODE=${PIPESTATUS[0]}
+          echo "cf deploy exit code: $CODE"
+          if [ "$CODE" -ne 0 ]; then
+            MSG=$(tail -n 12 /tmp/cf-deploy.log | tr '\n' ' ' | tr '%' ' ' | head -c 1200)
+            echo "::error::cf deploy failed with exit code $CODE: $MSG"
+            exit $CODE
+          fi
 
       - name: Verify Dev Deployment
         run: |
@@ -204,7 +212,15 @@ jobs:
           echo "CLOUDFLARE_ACCOUNT_ID=$CLOUDFLARE_ACCOUNT_ID"
           ls -la .cloudflare/output/ || true
           cf whoami || true
-          cf deploy --prebuilt --force 2>&1
+          set +e
+          cf deploy --prebuilt --force 2>&1 | tee /tmp/cf-deploy.log
+          CODE=${PIPESTATUS[0]}
+          echo "cf deploy exit code: $CODE"
+          if [ "$CODE" -ne 0 ]; then
+            MSG=$(tail -n 12 /tmp/cf-deploy.log | tr '\n' ' ' | tr '%' ' ' | head -c 1200)
+            echo "::error::cf deploy failed with exit code $CODE: $MSG"
+            exit $CODE
+          fi
 
       - name: Verify Test Deployment
         run: |
@@ -252,7 +268,15 @@ jobs:
           echo "CLOUDFLARE_ACCOUNT_ID=$CLOUDFLARE_ACCOUNT_ID"
           ls -la .cloudflare/output/ || true
           cf whoami || true
-          cf deploy --prebuilt --force 2>&1
+          set +e
+          cf deploy --prebuilt --force 2>&1 | tee /tmp/cf-deploy.log
+          CODE=${PIPESTATUS[0]}
+          echo "cf deploy exit code: $CODE"
+          if [ "$CODE" -ne 0 ]; then
+            MSG=$(tail -n 12 /tmp/cf-deploy.log | tr '\n' ' ' | tr '%' ' ' | head -c 1200)
+            echo "::error::cf deploy failed with exit code $CODE: $MSG"
+            exit $CODE
+          fi
 
       - name: Verify Production Deployment
         run: |
