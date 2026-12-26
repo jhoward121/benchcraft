@@ -135,6 +135,10 @@ jobs:
           name: build-${{ needs.build.outputs.build_id }}
           path: .
 
+      - name: Inspect downloaded artifact layout
+        run: |
+          echo "::notice::ARTIFACT_TREE=$(find .cloudflare -maxdepth 5 -type f 2>/dev/null | sort | tr '\n' ' ' | head -c 1500)"
+
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
