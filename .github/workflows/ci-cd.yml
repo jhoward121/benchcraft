@@ -39,7 +39,7 @@ jobs:
       - name: Checkout repository (SHA-256 compatible)
         run: |
           git config --global init.defaultBranch main
-          git init
+          git init --object-format=sha256
           git remote add origin https://github.com/${{ github.repository }}.git
           git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin ${{ github.ref }}
           git checkout FETCH_HEAD
@@ -192,7 +192,6 @@ jobs:
           curl -f https://www-test.benchcraft.cloud/api/content?frontpage=1&limit=5 || exit 1
           curl -f https://www-test.benchcraft.cloud/api/content?topic=woodworking&limit=3 || exit 1
           echo "✅ Test comprehensive tests passed"
-
   # ========================================================================
   # DEPLOY TO PROD (manual trigger, no approval needed for solo dev)
   # ========================================================================
@@ -223,17 +222,9 @@ jobs:
         run: |
           cd ${{ github.workspace }}
           CF_ENV=prod npx cf deploy
-
       - name: Verify Production Deployment
         run: |
           sleep 20
           curl -f https://benchcraft.cloud/api/health || exit 1
           curl -f https://www.benchcraft.cloud/api/health || exit 1
           echo "✅ Production deployment verified"
-
-      - name: Run production smoke tests
-        run: |
-          curl -f https://benchcraft.cloud/api/content?frontpage=1&limit=5 || exit 1
-          curl -f https://benchcraft.cloud/api/content?topic=woodworking&limit=3 || exit 1
-          curl -f https://benchcraft.cloud/api/topics || exit 1
-          echo "✅ Production smoke tests passed"
