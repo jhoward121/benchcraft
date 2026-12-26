@@ -135,6 +135,11 @@ jobs:
           name: build-${{ needs.build.outputs.build_id }}
           path: .cloudflare/output/
 
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - name: Setup Cloudflare CLI
         run: npm install -g cf@latest
 
@@ -147,6 +152,7 @@ jobs:
           cd ${{ github.workspace }}
           echo "CF_ENV=$CF_ENV"
           echo "CLOUDFLARE_ACCOUNT_ID=$CLOUDFLARE_ACCOUNT_ID"
+          ls -la .cloudflare/output/ || true
           cf whoami || true
           cf deploy --prebuilt --force 2>&1
 
@@ -175,6 +181,11 @@ jobs:
           name: build-${{ needs.build.outputs.build_id }}
           path: .cloudflare/output/
 
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - name: Setup Cloudflare CLI
         run: npm install -g cf@latest
 
@@ -187,6 +198,7 @@ jobs:
           cd ${{ github.workspace }}
           echo "CF_ENV=$CF_ENV"
           echo "CLOUDFLARE_ACCOUNT_ID=$CLOUDFLARE_ACCOUNT_ID"
+          ls -la .cloudflare/output/ || true
           cf whoami || true
           cf deploy --prebuilt --force 2>&1
 
@@ -215,6 +227,11 @@ jobs:
           name: build-${{ needs.build.outputs.build_id }}
           path: .cloudflare/output/
 
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - name: Setup Cloudflare CLI
         run: npm install -g cf@latest
 
@@ -227,6 +244,7 @@ jobs:
           cd ${{ github.workspace }}
           echo "CF_ENV=$CF_ENV"
           echo "CLOUDFLARE_ACCOUNT_ID=$CLOUDFLARE_ACCOUNT_ID"
+          ls -la .cloudflare/output/ || true
           cf whoami || true
           cf deploy --prebuilt --force 2>&1
 
