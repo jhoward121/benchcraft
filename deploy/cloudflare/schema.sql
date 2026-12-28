@@ -393,3 +393,32 @@ CREATE TABLE IF NOT EXISTS creator_posts (
 
 CREATE INDEX IF NOT EXISTS idx_creator_posts_channel
   ON creator_posts(channel_row_id, created_at DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS page_visits (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  visitor_hash TEXT NOT NULL,
+  session_id TEXT NOT NULL DEFAULT '',
+  path TEXT NOT NULL,
+  page_group TEXT NOT NULL DEFAULT 'other',
+  referrer_host TEXT NOT NULL DEFAULT 'direct',
+  referrer_path TEXT NOT NULL DEFAULT '',
+  utm_source TEXT NOT NULL DEFAULT '',
+  utm_medium TEXT NOT NULL DEFAULT '',
+  utm_campaign TEXT NOT NULL DEFAULT '',
+  country TEXT NOT NULL DEFAULT '',
+  region TEXT NOT NULL DEFAULT '',
+  city TEXT NOT NULL DEFAULT '',
+  timezone TEXT NOT NULL DEFAULT '',
+  device_type TEXT NOT NULL DEFAULT 'desktop',
+  browser TEXT NOT NULL DEFAULT 'Other',
+  os TEXT NOT NULL DEFAULT 'Other',
+  viewport TEXT NOT NULL DEFAULT '',
+  language TEXT NOT NULL DEFAULT '',
+  is_member INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_page_visits_created ON page_visits(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_page_visits_path ON page_visits(path, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_page_visits_visitor ON page_visits(visitor_hash, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_page_visits_group ON page_visits(page_group, created_at DESC);
