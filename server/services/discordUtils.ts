@@ -1329,3 +1329,55 @@ export async function createDiscordTextChannel(params: {
     };
   }
 }
+
+/**
+ * Creates a voice channel in a Discord guild. Use this to provision a
+ * dedicated voice channel for a watch party. Requires the bot to have the
+ * `MANAGE_CHANNELS` permission on the guild.
+ *
+ * Voice type = 2 (GUILD_VOICE). Users join the voice channel directly through
+ * their Discord client — the bot does not need to connect to voice itself.
+ */
+export async function createDiscordVoiceChannel(params: {
+  botToken: string;
+  guildId: string;
+  name: string;
+  parentId?: string | null;
+  bitrate?: number;
+  userLimit?: number;
+}): Promise<{ ok: boolean; status: number; id?: string; name?: string; error?: string }> {
+  try {
+    const cleanName = toDiscordChannelName(params.name);
+    const res = await discordFetch(
+      `${DISCORD_API_BASE}/guilds/${encodeURIComponent(params.guildId.trim())}/channels`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bot ${params.botToken.trim()}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          name: cleanName,
+          type: 2, // GUILD_VOICE
+          ...(params.bitrate ? { bitrate: params.bitrate } : {}),
+          ...(params.userLimit ? { user_limit: params.userLimit } : {}),
+          ...(params.parentId ? { parent_id: params.parentId } : {}),
+        }),
+      },
+      5000
+    );
+    if (!res.ok) {
+      const txt = await res.text().catch(() => '');
+      return { ok: false, status: res.status, error: txt.slice(0, 180) || `HTTP ${res.status}` };
+    }
+    const data = (await res.json()) as { id?: string; name?: string };
+    return { ok: true, status: res.status, id: data.id, name: data.name || cleanName };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 0,
+      error: err instanceof Error ? err.message : 'Discord voice channel creation failed',
+    };
+  }
+}

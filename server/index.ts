@@ -4,6 +4,7 @@ import cors from 'cors';
 import express from 'express';
 import {
   db,
+  ensureWatchPartySyncMigration,
   getSettings,
   initSchema,
   mapAffiliateOfferRow,
@@ -55,6 +56,7 @@ import { MAKER_TOOLS, TOOL_BY_SLUG } from './data/toolsCatalog.js';
 import { DOC_GUIDES } from './data/docsCatalog.js';
 import { registerDiscordCommunityRoutes } from './services/discordCommunity.js';
 import { registerSpotlightChannelRoutes } from './services/spotlightChannels.js';
+import { registerWatchPartyRoutes } from './services/watchParties.js';
 import { getCreatorRouteSlug } from './services/youtubeSpotlightUtils.js';
 import type { AdSlotType, AppSettings } from './types.js';
 
@@ -62,12 +64,14 @@ import type { AdSlotType, AppSettings } from './types.js';
 initSchema();
 seedDatabaseIfEmpty();
 ensureCraftRelevanceMigration();
+ensureWatchPartySyncMigration();
 
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: '3mb' }));
 registerDiscordCommunityRoutes(app);
 registerSpotlightChannelRoutes(app);
+registerWatchPartyRoutes(app);
 
 // Health check
 app.get('/api/health', (_req, res) => {

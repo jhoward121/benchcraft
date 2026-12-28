@@ -25,6 +25,10 @@ import type {
   SpotlightChannel,
   SpotlightFeedResponse,
   Topic,
+  WatchParty,
+  WatchPartyChatMessage,
+  WatchPartyDetail,
+  WatchPartyVideo,
 } from '../types';
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
@@ -658,4 +662,67 @@ export const api = {
     apiFetch<{ ok: boolean; deletedId: number }>(`/api/studio/spotlight/suggestions/${id}`, {
       method: 'DELETE',
     }),
+
+  // ========================================================================
+  // Watch Party APIs
+  // ========================================================================
+  getWatchParties: () =>
+    apiFetch<{ watchParties: WatchParty[] }>('/api/watch-parties'),
+
+  getWatchParty: (slug: string) =>
+    apiFetch<WatchPartyDetail>(`/api/watch-parties/${encodeURIComponent(slug)}`),
+
+  getWatchPartyChat: (slug: string) =>
+    apiFetch<{ messages: WatchPartyChatMessage[] }>(
+      `/api/watch-parties/${encodeURIComponent(slug)}/chat`
+    ),
+
+  postWatchPartyChat: (
+    slug: string,
+    payload: { authorName?: string; content: string; authorDiscordId?: string }
+  ) =>
+    apiFetch<{ message: WatchPartyChatMessage }>(
+      `/api/watch-parties/${encodeURIComponent(slug)}/chat`,
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+
+  createWatchParty: (payload: {
+    name: string;
+    description?: string;
+    scheduledStartAt: string;
+    scheduledEndAt: string;
+    discordVoiceChannelId?: string;
+    discordVoiceChannelName?: string;
+    discordTextChannelId?: string;
+    discordTextChannelName?: string;
+    createdByDiscordId?: string;
+  }) =>
+    apiFetch<{ watchParty: WatchParty }>('/api/watch-parties', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  startWatchParty: (slug: string) =>
+    apiFetch<{ watchParty: WatchParty }>(
+      `/api/watch-parties/${encodeURIComponent(slug)}/start`,
+      { method: 'POST' }
+    ),
+
+  endWatchParty: (slug: string) =>
+    apiFetch<{ watchParty: WatchParty }>(
+      `/api/watch-parties/${encodeURIComponent(slug)}/end`,
+      { method: 'POST' }
+    ),
+
+  advanceWatchPartyVideo: (slug: string) =>
+    apiFetch<{ currentVideo: WatchPartyVideo | null; nextVideo: WatchPartyVideo | null }>(
+      `/api/watch-parties/${encodeURIComponent(slug)}/next-video`,
+      { method: 'POST' }
+    ),
+
+  getStudioWatchParties: () =>
+    apiFetch<{
+      watchParties: Array<WatchParty & { queuedVideos: number }>;
+      scheduler: { isRunning: boolean; nextCheckAt: string | null };
+    }>('/api/studio/watch-parties'),
 };

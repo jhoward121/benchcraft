@@ -44,6 +44,8 @@ import { HeroSpotlight } from './components/HeroSpotlight';
 import { ChannelSpotlightSection } from './components/ChannelSpotlightSection';
 import { ConsumePage } from './components/ConsumePage';
 import { CommunityPage } from './components/CommunityPage';
+import { WatchPartyListPage } from './components/WatchPartyListPage';
+import { WatchPartyPage } from './components/WatchPartyPage';
 import { ToolsPage, getWorkshopToolHref, type WorkshopToolId } from './components/ToolsPage';
 import { LiveDirectoryPage } from './components/LiveDirectoryPage';
 import { LiveFeedPwaPage } from './components/LiveFeedPwaPage';
@@ -89,6 +91,8 @@ type AppRoute =
   | { page: 'tools'; activeTool: WorkshopToolId | null }
   | { page: 'live' }
   | { page: 'live_feed' }
+  | { page: 'watchParties' }
+  | { page: 'watchParty'; slug: string }
   | { page: 'creator'; creatorSlug: string }
   | { page: 'legal'; slug: LegalPageSlug }
   | { page: 'studio' };
@@ -156,6 +160,13 @@ function parseLocationRoute(): AppRoute {
   }
   if (pathname === '/live' || pathname === '/creators' || pathname === '/suggest-channel') {
     return { page: 'live' };
+  }
+  if (pathname === '/watch-parties') {
+    return { page: 'watchParties' };
+  }
+  const watchPartyMatch = pathname.match(/^\/watch-party\/([^/]+)$/);
+  if (watchPartyMatch) {
+    return { page: 'watchParty', slug: decodeURIComponent(watchPartyMatch[1]) };
   }
   const creatorMatch = pathname.match(/^\/creator\/([^/]+)$/);
   if (creatorMatch) {
@@ -514,6 +525,19 @@ export default function App() {
 
   const openLiveDirectory = () => {
     navigate('/live', { page: 'live' });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openWatchParties = () => {
+    navigate('/watch-parties', { page: 'watchParties' });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openWatchParty = (slug: string) => {
+    navigate(`/watch-party/${encodeURIComponent(slug)}`, {
+      page: 'watchParty',
+      slug,
+    });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -1135,6 +1159,13 @@ export default function App() {
             initialRoomSlug={route.roomSlug}
             onSelectRoomSlug={(slug) => openCommunity(slug)}
             onSelectTopic={(slug) => openTopic(slug)}
+            onBack={() => openTopic('all')}
+          />
+        ) : route.page === 'watchParties' ? (
+          <WatchPartyListPage />
+        ) : route.page === 'watchParty' ? (
+          <WatchPartyPage
+            slug={route.slug}
             onBack={() => openTopic('all')}
           />
         ) : route.page === 'legal' ? (

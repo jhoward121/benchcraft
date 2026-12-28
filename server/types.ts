@@ -422,3 +422,51 @@ export interface CommunityEvent {
   submittedByDiscordId: string | null;
   createdAt: string;
 }
+
+export interface WatchParty {
+  id: number;
+  slug: string;
+  name: string;
+  description: string;
+  scheduledStartAt: string;
+  scheduledEndAt: string;
+  status: 'scheduled' | 'live' | 'ended' | 'cancelled';
+  discordVoiceChannelId: string;
+  discordVoiceChannelName: string;
+  discordTextChannelId: string;
+  discordTextChannelName: string;
+  videoCount: number;
+  currentVideoIndex: number;
+  currentVideoStartedAt: string | null;
+  createdByDiscordId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WatchPartyVideo {
+  id: number;
+  watchPartyId: number;
+  videoId: string;
+  channelName: string;
+  title: string;
+  thumbnailUrl: string;
+  watchUrl: string;
+  embedUrl: string;
+  duration: string | null;
+  publishedAt: string;
+  queuePosition: number;
+  playedAt: string | null;
+  createdAt: string;
+}
+
+export interface WatchPartyChatMessage {
+  id: number;
+  watchPartyId: number;
+  source: 'web' | 'discord' | 'system';
+  authorName: string;
+  authorAvatar: string | null;
+  authorDiscordId: string | null;
+  content: string;
+  discordMessageId: string | null;
+  createdAt: string;
+}
