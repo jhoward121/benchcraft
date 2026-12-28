@@ -206,7 +206,7 @@ async function main(): Promise<void> {
       channelUpdateStatements.push(
         `UPDATE spotlight_channels
          SET avatar_url = COALESCE(${escapeSql(avatarUrl)}, avatar_url),
-             handle = COALESCE(NULLIF(${escapeSql(handle ?? ''), ''}, handle), handle),
+             handle = COALESCE(NULLIF(${escapeSql(handle)}, ''), handle),
              last_checked_at = ${escapeSql(nowIso)}
          WHERE id = ${ch.id}`
       );
