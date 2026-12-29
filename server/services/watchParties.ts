@@ -170,8 +170,8 @@ export function startWatchParty(partyId: number): void {
   // System chat message announcing the party start
   db.prepare(
     `INSERT INTO watch_party_chat (
-      watch_party_id, source, author_name, author_badge, content, created_at
-    ) VALUES (?, 'system', 'BenchCraft Desk', 'Staff',
+      watch_party_id, source, author_name, content, created_at
+    ) VALUES (?, 'system', 'BenchCraft Desk',
       'Watch party started — enjoying the latest creator videos together!', datetime('now'))`
   ).run(partyId);
 }
@@ -228,8 +228,8 @@ export function advanceVideo(partyId: number): {
     // System message announcing next video
     db.prepare(
       `INSERT INTO watch_party_chat (
-        watch_party_id, source, author_name, author_badge, content, created_at
-      ) VALUES (?, 'system', 'BenchCraft Desk', 'Staff',
+        watch_party_id, source, author_name, content, created_at
+      ) VALUES (?, 'system', 'BenchCraft Desk',
         'Up next: ' || ?, datetime('now'))`
     ).run(partyId, String((nextVideo as Record<string, unknown>).title));
   } else {
@@ -242,8 +242,8 @@ export function advanceVideo(partyId: number): {
 
     db.prepare(
       `INSERT INTO watch_party_chat (
-        watch_party_id, source, author_name, author_badge, content, created_at
-      ) VALUES (?, 'system', 'BenchCraft Desk', 'Staff',
+        watch_party_id, source, author_name, content, created_at
+      ) VALUES (?, 'system', 'BenchCraft Desk',
         'That wraps up this watch party! Thanks for watching with us.', datetime('now'))`
     ).run(partyId);
   }
@@ -266,8 +266,8 @@ export function endWatchParty(partyId: number): void {
 
   db.prepare(
     `INSERT INTO watch_party_chat (
-      watch_party_id, source, author_name, author_badge, content, created_at
-    ) VALUES (?, 'system', 'BenchCraft Desk', 'Staff',
+      watch_party_id, source, author_name, content, created_at
+    ) VALUES (?, 'system', 'BenchCraft Desk',
       'Watch party ended by the host.', datetime('now'))`
   ).run(partyId);
 }
