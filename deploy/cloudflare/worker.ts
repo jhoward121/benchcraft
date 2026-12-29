@@ -87,6 +87,7 @@ import {
   resolveActiveAffiliateMerchant,
   resolveBestTopicForItem,
 } from '../../server/services/topicSmartUtils.ts';
+import { postToDiscordChannel } from '../../server/services/discordUtils.ts';
 import type {
   AdCampaign,
   AdSlotType,
@@ -104,6 +105,9 @@ import type {
   DetectedEntity,
   DiscordBridgeConfig,
   MakerEventCostLine,
+  WatchParty,
+  WatchPartyVideo,
+  WatchPartyChatMessage,
   MakerEventType,
   MatchedAdView,
   SpotlightChannel,
@@ -157,6 +161,7 @@ export interface Env {
   DISCORD_BOT_TOKEN?: string;
   DISCORD_GUILD_ID?: string;
   DISCORD_INVITE_URL?: string;
+  DISCORD_BRIDGE_SYNC_MODE?: string;
   DISCORD_CLIENT_ID?: string;
   DISCORD_CLIENT_SECRET?: string;
 }
@@ -5318,6 +5323,246 @@ async function getSiteStatusBannerD1(db: D1Database, forceFresh = false): Promis
 }
 
 // ============================================================
+// WATCH PARTIES ROW MAPPERS (D1)
+// ============================================================
+
+function mapWatchPartyRowD1(row: Record<string, unknown>): WatchParty {
+  return {
+    id: Number(row.id),
+    slug: String(row.slug),
+    name: String(row.name),
+    description: String(row.description || ''),
+    scheduledStartAt: String(row.scheduled_start_at),
+    scheduledEndAt: String(row.scheduled_end_at),
+    status: String(row.status) as WatchParty['status'],
+    discordVoiceChannelId: String(row.discord_voice_channel_id || ''),
+    discordVoiceChannelName: String(row.discord_voice_channel_name || ''),
+    discordTextChannelId: String(row.discord_text_channel_id || ''),
+    discordTextChannelName: String(row.discord_text_channel_name || ''),
+    videoCount: Number(row.video_count || 0),
+    currentVideoIndex: Number(row.current_video_index || 0),
+    currentVideoStartedAt: row.current_video_started_at ? String(row.current_video_started_at) : null,
+    createdByDiscordId: row.created_by_discord_id ? String(row.created_by_discord_id) : null,
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+  };
+}
+
+function mapWatchPartyVideoRowD1(row: Record<string, unknown>): WatchPartyVideo {
+  return {
+    id: Number(row.id),
+    watchPartyId: Number(row.watch_party_id),
+    videoId: String(row.video_id),
+    channelName: String(row.channel_name),
+    title: String(row.title),
+    thumbnailUrl: String(row.thumbnail_url),
+    watchUrl: String(row.watch_url),
+    embedUrl: String(row.embed_url),
+    duration: row.duration ? String(row.duration) : null,
+    publishedAt: String(row.published_at),
+    queuePosition: Number(row.queue_position),
+    playedAt: row.played_at ? String(row.played_at) : null,
+    createdAt: String(row.created_at),
+  };
+}
+
+function mapWatchPartyChatRowD1(row: Record<string, unknown>): WatchPartyChatMessage {
+  return {
+    id: Number(row.id),
+    watchPartyId: Number(row.watch_party_id),
+    source: String(row.source) as WatchPartyChatMessage['source'],
+    authorName: String(row.author_name),
+    authorAvatar: row.author_avatar ? String(row.author_avatar) : null,
+    authorDiscordId: row.author_discord_id ? String(row.author_discord_id) : null,
+    content: String(row.content),
+    discordMessageId: row.discord_message_id ? String(row.discord_message_id) : null,
+    createdAt: String(row.created_at),
+  };
+}
+
+// ============================================================
+// WATCH PARTIES D1 HELPERS
+// ============================================================
+
+async function startWatchPartyD1(db: D1Database, partyId: number): Promise<void> {
+  const party = await db
+    .prepare('SELECT * FROM watch_parties WHERE id = ?')
+    .bind(partyId)
+    .first<Record<string, unknown>>();
+  if (!party) throw new Error(`Watch party ${partyId} not found`);
+  if (String(party.status) !== 'scheduled') {
+    throw new Error(`Watch party ${partyId} is not in 'scheduled' status`);
+  }
+
+  const { results: latestVideos } = await db
+    .prepare(
+      `SELECT sv.video_id, sv.channel_name, sv.title, sv.thumbnail_url,
+              sv.watch_url, sv.embed_url, sv.duration, sv.published_at
+       FROM spotlight_videos sv
+       JOIN spotlight_channels sc ON sc.id = sv.channel_row_id
+       WHERE sc.enabled = 1
+       ORDER BY sv.published_at DESC
+       LIMIT 100`
+    )
+    .all<{
+      video_id: string;
+      channel_name: string;
+      title: string;
+      thumbnail_url: string;
+      watch_url: string;
+      embed_url: string;
+      duration: string | null;
+      published_at: string;
+    }>();
+
+  const insertVideo = db.prepare(
+    `INSERT INTO watch_party_videos (
+      watch_party_id, video_id, channel_name, title, thumbnail_url,
+      watch_url, embed_url, duration, published_at, queue_position, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+  );
+
+  const statements: D1PreparedStatement[] = [];
+  let pos = 0;
+  for (const v of latestVideos) {
+    statements.push(
+      insertVideo.bind(
+        partyId,
+        v.video_id,
+        v.channel_name,
+        v.title,
+        v.thumbnail_url,
+        v.watch_url,
+        v.embed_url,
+        v.duration ?? null,
+        v.published_at,
+        pos
+      )
+    );
+    pos++;
+  }
+
+  if (statements.length > 0) {
+    await db.batch(statements);
+  }
+
+  await db
+    .prepare(
+      `UPDATE watch_parties
+       SET status = 'live', video_count = ?, current_video_index = 0,
+           current_video_started_at = datetime('now'), updated_at = datetime('now')
+       WHERE id = ?`
+    )
+    .bind(pos, partyId)
+    .run();
+
+  await db
+    .prepare(
+      `INSERT INTO watch_party_chat (
+        watch_party_id, source, author_name, content, created_at
+      ) VALUES (?, 'system', 'BenchCraft Desk',
+        'Watch party started — enjoying the latest creator videos together!', datetime('now'))`
+    )
+    .bind(partyId)
+    .run();
+}
+
+async function advanceVideoD1(
+  db: D1Database,
+  partyId: number
+): Promise<{ currentVideo: WatchPartyVideo | null; nextVideo: WatchPartyVideo | null }> {
+  const party = await db
+    .prepare('SELECT * FROM watch_parties WHERE id = ?')
+    .bind(partyId)
+    .first<Record<string, unknown>>();
+  if (!party) throw new Error(`Watch party ${partyId} not found`);
+  if (String(party.status) !== 'live') throw new Error(`Watch party ${partyId} is not live`);
+
+  const currentIdx = Number(party.current_video_index);
+  const nextIdx = currentIdx + 1;
+
+  const currentVideo = await db
+    .prepare(
+      `SELECT * FROM watch_party_videos
+       WHERE watch_party_id = ? AND queue_position = ?`
+    )
+    .bind(partyId, currentIdx)
+    .first<Record<string, unknown>>();
+
+  const nextVideo = await db
+    .prepare(
+      `SELECT * FROM watch_party_videos
+       WHERE watch_party_id = ? AND queue_position = ?`
+    )
+    .bind(partyId, nextIdx)
+    .first<Record<string, unknown>>();
+
+  if (currentVideo) {
+    await db
+      .prepare(`UPDATE watch_party_videos SET played_at = datetime('now') WHERE id = ?`)
+      .bind(Number(currentVideo.id))
+      .run();
+  }
+
+  if (nextVideo) {
+    await db
+      .prepare(
+        `UPDATE watch_parties
+         SET current_video_index = ?, current_video_started_at = datetime('now'),
+             updated_at = datetime('now')
+         WHERE id = ?`
+      )
+      .bind(nextIdx, partyId)
+      .run();
+
+    await db
+      .prepare(
+        `INSERT INTO watch_party_chat (
+          watch_party_id, source, author_name, content, created_at
+        ) VALUES (?, 'system', 'BenchCraft Desk', 'Up next: ' || ?, datetime('now'))`
+      )
+      .bind(partyId, String((nextVideo as Record<string, unknown>).title))
+      .run();
+  } else {
+    await db
+      .prepare(`UPDATE watch_parties SET status = 'ended', updated_at = datetime('now') WHERE id = ?`)
+      .bind(partyId)
+      .run();
+
+    await db
+      .prepare(
+        `INSERT INTO watch_party_chat (
+          watch_party_id, source, author_name, content, created_at
+        ) VALUES (?, 'system', 'BenchCraft Desk',
+          'That wraps up this watch party! Thanks for watching with us.', datetime('now'))`
+      )
+      .bind(partyId)
+      .run();
+  }
+
+  return {
+    currentVideo: currentVideo ? mapWatchPartyVideoRowD1(currentVideo) : null,
+    nextVideo: nextVideo ? mapWatchPartyVideoRowD1(nextVideo) : null,
+  };
+}
+
+async function endWatchPartyD1(db: D1Database, partyId: number): Promise<void> {
+  await db
+    .prepare(`UPDATE watch_parties SET status = 'ended', updated_at = datetime('now') WHERE id = ?`)
+    .bind(partyId)
+    .run();
+
+  await db
+    .prepare(
+      `INSERT INTO watch_party_chat (
+        watch_party_id, source, author_name, content, created_at
+      ) VALUES (?, 'system', 'BenchCraft Desk', 'Watch party ended by the host.', datetime('now'))`
+    )
+    .bind(partyId)
+    .run();
+}
+
+// ============================================================
 // MAIN CLOUDFLARE WORKER ENTRYPOINT
 // ============================================================
 async function handleBenchCraftRequest(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -9094,6 +9339,295 @@ async function handleBenchCraftRequest(request: Request, env: Env, ctx: Executio
             affectedArea: banner.affectedArea,
           });
           return json({ ok: true, banner });
+        }
+
+        // ============================================================
+        // WATCH PARTIES APIs
+        // ============================================================
+
+        // Public: List watch parties
+        if (pathname === '/api/watch-parties' && request.method === 'GET') {
+          const { results } = await env.DB
+            .prepare(
+              `SELECT * FROM watch_parties
+               ORDER BY
+                 CASE status WHEN 'live' THEN 0 WHEN 'scheduled' THEN 1 ELSE 2 END,
+                 scheduled_start_at ASC`
+            )
+            .all<Record<string, unknown>>();
+          return json({ watchParties: results.map(mapWatchPartyRowD1) });
+        }
+
+        // Public: Get a single watch party with its video queue and chat
+        const wpDetailMatch = pathname.match(/^\/api\/watch-parties\/([^/]+)$/);
+        if (wpDetailMatch && request.method === 'GET') {
+          const slug = wpDetailMatch[1];
+          const party = await env.DB
+            .prepare('SELECT * FROM watch_parties WHERE slug = ?')
+            .bind(slug)
+            .first<Record<string, unknown>>();
+          if (!party) return json({ error: 'Watch party not found' }, 404);
+
+          const { results: videos } = await env.DB
+            .prepare(
+              `SELECT * FROM watch_party_videos
+               WHERE watch_party_id = ?
+               ORDER BY queue_position ASC`
+            )
+            .bind(Number(party.id))
+            .all<Record<string, unknown>>();
+
+          const { results: chat } = await env.DB
+            .prepare(
+              `SELECT * FROM watch_party_chat
+               WHERE watch_party_id = ?
+               ORDER BY created_at ASC, id ASC
+               LIMIT 100`
+            )
+            .bind(Number(party.id))
+            .all<Record<string, unknown>>();
+
+          return json({
+            watchParty: mapWatchPartyRowD1(party),
+            videos: videos.map(mapWatchPartyVideoRowD1),
+            chat: chat.map(mapWatchPartyChatRowD1),
+          });
+        }
+
+        // Admin: Create a watch party
+        if (pathname === '/api/watch-parties' && request.method === 'POST') {
+          const auth = await checkAdminAuth(request, env);
+          if (!auth.authenticated) return json({ error: 'Authentication required.' }, 401);
+
+          const body = (await request.json().catch(() => ({}))) as {
+            name?: string;
+            description?: string;
+            scheduledStartAt?: string;
+            scheduledEndAt?: string;
+            discordVoiceChannelId?: string;
+            discordVoiceChannelName?: string;
+            discordTextChannelId?: string;
+            discordTextChannelName?: string;
+            createdByDiscordId?: string;
+          };
+
+          if (!body.name?.trim()) return json({ error: 'Watch party name is required.' }, 400);
+          if (!body.scheduledStartAt || !body.scheduledEndAt)
+            return json({ error: 'Start and end times are required.' }, 400);
+          if (new Date(body.scheduledEndAt) <= new Date(body.scheduledStartAt))
+            return json({ error: 'End time must be after start time.' }, 400);
+
+          const cleanName = body.name.trim();
+          const slug = `${slugify(cleanName)}-${Date.now().toString(36).slice(-4)}`;
+
+          const res = await env.DB
+            .prepare(
+              `INSERT INTO watch_parties (
+                slug, name, description, scheduled_start_at, scheduled_end_at,
+                discord_voice_channel_id, discord_voice_channel_name,
+                discord_text_channel_id, discord_text_channel_name,
+                created_by_discord_id, created_at, updated_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
+            )
+            .bind(
+              slug,
+              cleanName,
+              body.description?.trim() || '',
+              body.scheduledStartAt,
+              body.scheduledEndAt,
+              body.discordVoiceChannelId?.trim() || '',
+              body.discordVoiceChannelName?.trim() || '',
+              body.discordTextChannelId?.trim() || '',
+              body.discordTextChannelName?.trim() || '',
+              body.createdByDiscordId?.trim() || null
+            )
+            .run();
+
+          const row = await env.DB
+            .prepare('SELECT * FROM watch_parties WHERE id = ?')
+            .bind(res.meta.last_row_id)
+            .first<Record<string, unknown>>();
+          return json({ watchParty: mapWatchPartyRowD1(row!) }, 201);
+        }
+
+        // Admin: Start a scheduled watch party immediately
+        const wpStartMatch = pathname.match(/^\/api\/watch-parties\/([^/]+)\/start$/);
+        if (wpStartMatch && request.method === 'POST') {
+          const auth = await checkAdminAuth(request, env);
+          if (!auth.authenticated) return json({ error: 'Authentication required.' }, 401);
+
+          const slug = wpStartMatch[1];
+          const party = await env.DB
+            .prepare('SELECT * FROM watch_parties WHERE slug = ?')
+            .bind(slug)
+            .first<Record<string, unknown>>();
+          if (!party) return json({ error: 'Watch party not found' }, 404);
+
+          try {
+            await startWatchPartyD1(env.DB, Number(party.id));
+            const updated = await env.DB
+              .prepare('SELECT * FROM watch_parties WHERE id = ?')
+              .bind(Number(party.id))
+              .first<Record<string, unknown>>();
+            return json({ watchParty: mapWatchPartyRowD1(updated!) });
+          } catch (err) {
+            return json({ error: err instanceof Error ? err.message : 'Failed to start watch party' }, 400);
+          }
+        }
+
+        // Admin: End a watch party early
+        const wpEndMatch = pathname.match(/^\/api\/watch-parties\/([^/]+)\/end$/);
+        if (wpEndMatch && request.method === 'POST') {
+          const auth = await checkAdminAuth(request, env);
+          if (!auth.authenticated) return json({ error: 'Authentication required.' }, 401);
+
+          const slug = wpEndMatch[1];
+          const party = await env.DB
+            .prepare('SELECT * FROM watch_parties WHERE slug = ?')
+            .bind(slug)
+            .first<Record<string, unknown>>();
+          if (!party) return json({ error: 'Watch party not found' }, 404);
+
+          await endWatchPartyD1(env.DB, Number(party.id));
+          const updated = await env.DB
+            .prepare('SELECT * FROM watch_parties WHERE id = ?')
+            .bind(Number(party.id))
+            .first<Record<string, unknown>>();
+          return json({ watchParty: mapWatchPartyRowD1(updated!) });
+        }
+
+        // Admin: Advance to next video
+        const wpNextMatch = pathname.match(/^\/api\/watch-parties\/([^/]+)\/next-video$/);
+        if (wpNextMatch && request.method === 'POST') {
+          const auth = await checkAdminAuth(request, env);
+          if (!auth.authenticated) return json({ error: 'Authentication required.' }, 401);
+
+          const slug = wpNextMatch[1];
+          const party = await env.DB
+            .prepare('SELECT * FROM watch_parties WHERE slug = ?')
+            .bind(slug)
+            .first<Record<string, unknown>>();
+          if (!party) return json({ error: 'Watch party not found' }, 404);
+
+          try {
+            const { currentVideo, nextVideo } = await advanceVideoD1(env.DB, Number(party.id));
+            return json({ currentVideo, nextVideo });
+          } catch (err) {
+            return json({ error: err instanceof Error ? err.message : 'Failed to advance video' }, 400);
+          }
+        }
+
+        // Public: Get chat messages for a watch party
+        const wpChatMatch = pathname.match(/^\/api\/watch-parties\/([^/]+)\/chat$/);
+        if (wpChatMatch && request.method === 'GET') {
+          const slug = wpChatMatch[1];
+          const party = await env.DB
+            .prepare('SELECT id FROM watch_parties WHERE slug = ?')
+            .bind(slug)
+            .first<{ id: number }>();
+          if (!party) return json({ error: 'Watch party not found' }, 404);
+
+          const { results: messages } = await env.DB
+            .prepare(
+              `SELECT * FROM watch_party_chat
+               WHERE watch_party_id = ?
+               ORDER BY created_at ASC, id ASC
+               LIMIT 100`
+            )
+            .bind(party.id)
+            .all<Record<string, unknown>>();
+
+          return json({ messages: messages.map(mapWatchPartyChatRowD1) });
+        }
+
+        // Public: Post a chat message to a watch party
+        if (wpChatMatch && request.method === 'POST') {
+          const slug = wpChatMatch[1];
+          const party = await env.DB
+            .prepare('SELECT * FROM watch_parties WHERE slug = ?')
+            .bind(slug)
+            .first<Record<string, unknown>>();
+          if (!party) return json({ error: 'Watch party not found' }, 404);
+
+          const body = (await request.json().catch(() => ({}))) as {
+            authorName?: string;
+            content?: string;
+            authorDiscordId?: string;
+          };
+
+          const authorName = (body.authorName || 'Maker').trim().slice(0, 80);
+          const content = (body.content || '').trim().slice(0, 1000);
+          if (!content) return json({ error: 'Message content is required.' }, 400);
+
+          const nowIso = new Date().toISOString();
+
+          const insert = await env.DB
+            .prepare(
+              `INSERT INTO watch_party_chat (
+                watch_party_id, source, author_name, author_avatar, author_discord_id,
+                content, created_at
+              ) VALUES (?, 'web', ?, NULL, ?, ?, ?)`
+            )
+            .bind(Number(party.id), authorName, body.authorDiscordId || null, content, nowIso)
+            .run();
+
+          const newMessage: WatchPartyChatMessage = {
+            id: Number(insert.meta.last_row_id),
+            watchPartyId: Number(party.id),
+            source: 'web',
+            authorName,
+            authorAvatar: null,
+            authorDiscordId: body.authorDiscordId || null,
+            content,
+            discordMessageId: null,
+            createdAt: nowIso,
+          };
+
+          // Relay to Discord text channel if configured
+          const bridgeSyncMode = (env.DISCORD_BRIDGE_SYNC_MODE || 'enabled').trim().toLowerCase();
+          const textChannelId = String(party.discord_text_channel_id || '').trim();
+          const botToken = (env.DISCORD_BOT_TOKEN || '').trim();
+          if (bridgeSyncMode !== 'disabled' && textChannelId && botToken) {
+            try {
+              await postToDiscordChannel({
+                channelId: textChannelId,
+                botToken,
+                authorName,
+                authorAvatar: undefined,
+                content: `[Watch Party: ${String(party.name)}] ${content}`,
+                roomName: String(party.name),
+              });
+            } catch {
+              // Discord relay failure should not fail the web chat post
+            }
+          }
+
+          return json({ message: newMessage }, 201);
+        }
+
+        // Admin Studio: Overview of all watch parties
+        if (pathname === '/api/studio/watch-parties' && request.method === 'GET') {
+          const auth = await checkAdminAuth(request, env);
+          if (!auth.authenticated) return json({ error: 'Authentication required.' }, 401);
+
+          const { results } = await env.DB
+            .prepare(
+              `SELECT wp.*, COUNT(wpv.id) AS queued_videos
+               FROM watch_parties wp
+               LEFT JOIN watch_party_videos wpv ON wpv.watch_party_id = wp.id
+               GROUP BY wp.id
+               ORDER BY
+                 CASE wp.status WHEN 'live' THEN 0 WHEN 'scheduled' THEN 1 ELSE 2 END,
+                 wp.scheduled_start_at ASC`
+            )
+            .all<Record<string, unknown> & { queued_videos: number }>();
+
+          return json({
+            watchParties: results.map((r) => ({
+              ...mapWatchPartyRowD1(r),
+              queuedVideos: Number(r.queued_videos || 0),
+            })),
+          });
         }
 
         return json({ error: `Not found: ${pathname}` }, 404);
