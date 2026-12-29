@@ -163,7 +163,8 @@ export function startWatchParty(partyId: number): void {
   db.prepare(
     `UPDATE watch_parties
      SET status = 'live', video_count = ?, current_video_index = 0,
-         current_video_started_at = datetime('now'), updated_at = datetime('now')
+         current_video_started_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'),
+         updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
      WHERE id = ?`
   ).run(pos, partyId);
 
@@ -220,8 +221,8 @@ export function advanceVideo(partyId: number): {
   if (nextVideo) {
     db.prepare(
       `UPDATE watch_parties
-       SET current_video_index = ?, current_video_started_at = datetime('now'),
-           updated_at = datetime('now')
+       SET current_video_index = ?, current_video_started_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'),
+           updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
        WHERE id = ?`
     ).run(nextIdx, partyId);
 

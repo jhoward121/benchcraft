@@ -45,6 +45,33 @@ function remainingMs(iso: string): number {
   return Date.parse(iso) - Date.now();
 }
 
+/**
+ * Parse a watch-party started-at timestamp into epoch ms.
+ *
+ * SQLite `datetime('now')` stores `YYYY-MM-DD HH:MM:SS` (space-separated, UTC).
+ * `Date.parse()` treats that space-separated form as LOCAL time in some
+ * browsers (Chrome/V8), which can put startedAt several hours in the future
+ * and cause syncPlayback to seekTo(0) repeatedly. We parse it as UTC instead.
+ * Newer rows use ISO 8601 (`strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`).
+ */
+function parseStartedAt(iso: string): number | null {
+  const ms = Date.parse(iso);
+  if (!Number.isNaN(ms)) return ms;
+
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/);
+  if (m) {
+    return Date.UTC(
+      Number(m[1]),
+      Number(m[2]) - 1,
+      Number(m[3]),
+      Number(m[4]),
+      Number(m[5]),
+      Number(m[6])
+    );
+  }
+  return null;
+}
+
 function formatCountdown(ms: number): string {
   const totalSec = Math.max(0, Math.floor(ms / 1000));
   const h = Math.floor(totalSec / 3600);
@@ -193,9 +220,9 @@ export function WatchPartyPage({ slug, onBack }: WatchPartyPageProps) {
     if (currentVideo.videoId === currentVideoIdRef.current) return;
 
     const startedAt = watchParty.currentVideoStartedAt
-      ? Date.parse(watchParty.currentVideoStartedAt)
+      ? parseStartedAt(watchParty.currentVideoStartedAt)
       : Date.now();
-    const startSec = Number.isNaN(startedAt)
+    const startSec = startedAt == null || Number.isNaN(startedAt)
       ? 0
       : Math.max(0, (Date.now() - startedAt) / 1000);
     player.loadVideoById(currentVideo.videoId, startSec);
@@ -211,8 +238,11 @@ export function WatchPartyPage({ slug, onBack }: WatchPartyPageProps) {
     const watchParty = detail?.watchParty ?? null;
     if (!player || !playerReadyRef.current || !watchParty || !watchParty.currentVideoStartedAt) return;
 
-    const startedAt = Date.parse(watchParty.currentVideoStartedAt);
-    if (Number.isNaN(startedAt)) return;
+    const startedAt = parseStartedAt(watchParty.currentVideoStartedAt);
+    if (startedAt === null) return;
+
+    // If startedAt is in the future (clock skew / stale row), don't rewind to 0.
+    if (startedAt > Date.now()) return;
 
     const elapsedSec = Math.max(0, (Date.now() - startedAt) / 1000);
     try {
