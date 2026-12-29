@@ -131,6 +131,25 @@ export interface DiscordTextChannelInfo {
   position: number;
 }
 
+export interface DiscordBridgeConfig {
+  syncMode: 'enabled' | 'disabled';
+}
+
+/**
+ * Reads the Discord community-bridge sync mode from env.
+ * Defaults to 'enabled' so watch-party chat relay is on by default when
+ * DISCORD_BOT_TOKEN and a text channel are configured; set
+ * DISCORD_BRIDGE_SYNC_MODE=disabled to opt out.
+ */
+export function getDiscordBridgeConfig(): DiscordBridgeConfig {
+  const mode = (process.env.DISCORD_BRIDGE_SYNC_MODE || 'enabled')
+    .trim()
+    .toLowerCase();
+  return {
+    syncMode: mode === 'disabled' ? 'disabled' : 'enabled',
+  };
+}
+
 const DISCORD_API_BASE = 'https://discord.com/api/v10';
 
 export function extractWebhookId(webhookUrl: string): string {
