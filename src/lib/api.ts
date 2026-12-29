@@ -669,8 +669,10 @@ export const api = {
   getWatchParties: () =>
     apiFetch<{ watchParties: WatchParty[] }>('/api/watch-parties'),
 
-  getWatchParty: (slug: string) =>
-    apiFetch<WatchPartyDetail>(`/api/watch-parties/${encodeURIComponent(slug)}`),
+  getWatchParty: (slug: string, forceSync = false) =>
+    apiFetch<WatchPartyDetail>(
+      `/api/watch-parties/${encodeURIComponent(slug)}${forceSync ? '?sync=1' : ''}`
+    ),
 
   getWatchPartyChat: (slug: string) =>
     apiFetch<{ messages: WatchPartyChatMessage[] }>(

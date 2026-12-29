@@ -132,7 +132,7 @@ export interface DiscordTextChannelInfo {
 }
 
 export interface DiscordBridgeConfig {
-  syncMode: 'enabled' | 'disabled';
+  syncMode: 'enabled' | 'disabled' | 'bidirectional';
 }
 
 /**

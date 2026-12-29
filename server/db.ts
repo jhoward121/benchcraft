@@ -461,6 +461,8 @@ export function initSchema(): void {
       video_count INTEGER NOT NULL DEFAULT 0,
       current_video_index INTEGER NOT NULL DEFAULT 0,
       current_video_started_at TEXT,
+      last_discord_message_id TEXT,
+      last_synced_at TEXT,
       created_by_discord_id TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -521,6 +523,22 @@ export function ensureWatchPartySyncMigration(): void {
     .get() as { '1'?: number } | undefined;
   if (!hasColumn) {
     db.exec(`ALTER TABLE watch_parties ADD COLUMN current_video_started_at TEXT`);
+  }
+
+  const hasDiscordMsgId = db
+    .prepare(
+      `SELECT 1 FROM pragma_table_info('watch_parties') WHERE name = 'last_discord_message_id'`
+    )
+    .get() as { '1'?: number } | undefined;
+  if (!hasDiscordMsgId) {
+    db.exec(`ALTER TABLE watch_parties ADD COLUMN last_discord_message_id TEXT`);
+  }
+
+  const hasSyncedAt = db
+    .prepare(`SELECT 1 FROM pragma_table_info('watch_parties') WHERE name = 'last_synced_at'`)
+    .get() as { '1'?: number } | undefined;
+  if (!hasSyncedAt) {
+    db.exec(`ALTER TABLE watch_parties ADD COLUMN last_synced_at TEXT`);
   }
 }
 

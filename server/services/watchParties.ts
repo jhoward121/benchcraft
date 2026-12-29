@@ -10,6 +10,7 @@ import { slugify } from './keywordExtractor.js';
 import {
   postToDiscordChannel,
   getDiscordBridgeConfig,
+  fetchNewDiscordMessages,
 } from './discordUtils.js';
 
 /**
@@ -164,6 +165,7 @@ export function startWatchParty(partyId: number): void {
     `UPDATE watch_parties
      SET status = 'live', video_count = ?, current_video_index = 0,
          current_video_started_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'),
+         last_synced_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'),
          updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
      WHERE id = ?`
   ).run(pos, partyId);
@@ -274,6 +276,102 @@ export function endWatchParty(partyId: number): void {
 }
 
 // ---------------------------------------------------------------------------
+// Discord → web chat sync for watch parties
+// ---------------------------------------------------------------------------
+
+/**
+ * Pulls new messages from a watch party's Discord text channel and inserts
+ * them into watch_party_chat so they appear on the website. Requires
+ * DISCORD_BRIDGE_SYNC_MODE=bidirectional.
+ */
+export async function syncWatchPartyFromDiscord(partyId: number): Promise<{
+  synced: boolean;
+  inserted: number;
+  error?: string;
+}> {
+  const bridge = getDiscordBridgeConfig();
+  const botToken = (process.env.DISCORD_BOT_TOKEN || '').trim();
+  const party = db
+    .prepare('SELECT * FROM watch_parties WHERE id = ?')
+    .get(partyId) as Record<string, unknown> | undefined;
+  if (!party) {
+    return { synced: false, inserted: 0, error: 'Watch party not found' };
+  }
+  if (bridge.syncMode !== 'bidirectional') {
+    return { synced: false, inserted: 0 };
+  }
+  const channelId = String(party.discord_text_channel_id || '').trim();
+  if (!channelId || !botToken) {
+    return { synced: false, inserted: 0 };
+  }
+
+  // Throttle live polling to at most once every 4 seconds per party
+  if (party.last_synced_at) {
+    const lastMs = Date.parse(String(party.last_synced_at));
+    if (!Number.isNaN(lastMs) && Date.now() - lastMs < 4000) {
+      return { synced: false, inserted: 0 };
+    }
+  }
+
+  const pulled = await fetchNewDiscordMessages({
+    botToken,
+    channelId,
+    afterMessageId: String(party.last_discord_message_id || ''),
+    limit: 35,
+  });
+
+  if (!pulled.ok) {
+    db.prepare(
+      `UPDATE watch_parties SET last_synced_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?`
+    ).run(partyId);
+    return { synced: false, inserted: 0, error: pulled.error };
+  }
+
+  let inserted = 0;
+  let newestId = String(party.last_discord_message_id || '');
+  const nowIso = new Date().toISOString();
+
+  const insertStmt = db.prepare(
+    `INSERT OR IGNORE INTO watch_party_chat (
+      watch_party_id, source, author_name, author_avatar, author_discord_id,
+      content, discord_message_id, discord_channel_id, created_at
+    ) VALUES (?, 'discord', ?, ?, ?, ?, ?, ?, ?)`
+  );
+  for (const m of pulled.messages) {
+    const res = insertStmt.run(
+      partyId,
+      m.authorName,
+      m.authorAvatar || null,
+      m.discordAuthorId || null,
+      m.content,
+      m.discordMessageId,
+      m.discordChannelId,
+      m.createdAt
+    );
+    if (Number(res.changes || 0) > 0) inserted++;
+    if (m.discordMessageId && (!newestId || BigInt(m.discordMessageId) > BigInt(newestId))) {
+      newestId = m.discordMessageId;
+    }
+  }
+
+  const updateFields: string[] = [];
+  const updateValues: (string | number | null)[] = [];
+  if (inserted > 0 || newestId !== String(party.last_discord_message_id || '')) {
+    updateFields.push('last_discord_message_id = ?');
+    updateValues.push(newestId || null);
+  }
+  updateFields.push('last_synced_at = ?');
+  updateValues.push(nowIso);
+  updateValues.push(partyId);
+
+  db.prepare(
+    `UPDATE watch_parties SET ${updateFields.join(', ')} WHERE id = ?`
+  ).run(...updateValues);
+
+  return { synced: true, inserted };
+}
+
+// ---------------------------------------------------------------------------
 // Row mappers
 // ---------------------------------------------------------------------------
 
@@ -295,6 +393,10 @@ function mapWatchPartyRow(row: Record<string, unknown>): WatchParty {
     currentVideoStartedAt: row.current_video_started_at
       ? String(row.current_video_started_at)
       : null,
+    lastDiscordMessageId: row.last_discord_message_id
+      ? String(row.last_discord_message_id)
+      : null,
+    lastSyncedAt: row.last_synced_at ? String(row.last_synced_at) : null,
     createdByDiscordId: row.created_by_discord_id ? String(row.created_by_discord_id) : null,
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
@@ -359,7 +461,7 @@ export function registerWatchPartyRoutes(app: express.Express): void {
   // ========================================================================
   // PUBLIC: Get a single watch party with its video queue
   // ========================================================================
-  app.get('/api/watch-parties/:slug', (req, res) => {
+  app.get('/api/watch-parties/:slug', async (req, res) => {
     const slug = String(req.params.slug || '');
     const party = db
       .prepare('SELECT * FROM watch_parties WHERE slug = ?')
@@ -367,6 +469,20 @@ export function registerWatchPartyRoutes(app: express.Express): void {
     if (!party) {
       res.status(404).json({ error: 'Watch party not found' });
       return;
+    }
+
+    // Discord → web chat sync (bidirectional mode only, throttled server-side)
+    const forceSync = String(req.query.sync || '') === '1';
+    if (String(party.status) === 'live' || forceSync) {
+      const syncResult = await syncWatchPartyFromDiscord(Number(party.id));
+      if (!syncResult.synced && syncResult.error) {
+        // Non-fatal; continue serving cached chat
+      }
+      // Re-fetch party row so last_discord_message_id / last_synced_at are fresh
+      const refreshed = db
+        .prepare('SELECT * FROM watch_parties WHERE slug = ?')
+        .get(slug) as Record<string, unknown>;
+      Object.assign(party, refreshed);
     }
 
     const videos = db

@@ -129,7 +129,7 @@ export function WatchPartyPage({ slug, onBack }: WatchPartyPageProps) {
 
   const pollDetail = useCallback(async () => {
     try {
-      const data = await api.getWatchParty(slug);
+      const data = await api.getWatchParty(slug, detail?.watchParty.status === 'live');
       setDetail((prev) => {
         if (!prev) return data;
         const prevLast = prev.chat[prev.chat.length - 1]?.id;
@@ -146,7 +146,7 @@ export function WatchPartyPage({ slug, onBack }: WatchPartyPageProps) {
     } catch {
       // Silently fail — polling is best-effort.
     }
-  }, [slug]);
+  }, [slug, detail?.watchParty.status]);
 
   // --- YouTube IFrame API bootstrap -------------------------------------
 

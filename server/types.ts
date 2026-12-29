@@ -438,6 +438,8 @@ export interface WatchParty {
   videoCount: number;
   currentVideoIndex: number;
   currentVideoStartedAt: string | null;
+  lastDiscordMessageId: string | null;
+  lastSyncedAt: string | null;
   createdByDiscordId: string | null;
   createdAt: string;
   updatedAt: string;
