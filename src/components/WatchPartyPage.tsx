@@ -485,15 +485,19 @@ export function WatchPartyPage({ slug, onBack }: WatchPartyPageProps) {
               <RefreshCw className="w-3 h-3" /> Refresh
             </button>
             {isLive && discordVoiceUrl && (
-              <a
-                href={discordVoiceUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+              <button
+                onClick={() => {
+                  window.open(
+                    discordVoiceUrl,
+                    'discord-voice',
+                    'width=560,height=700,left=100,top=100,noopener=yes,noreferrer=yes'
+                  );
+                }}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-900 bg-white border border-slate-200 rounded-md hover:bg-slate-50"
               >
                 <Users className="w-3 h-3" />
                 <span className="hidden sm:inline">Voice on Discord</span>
-              </a>
+              </button>
             )}
           </div>
         </div>
